@@ -39,20 +39,54 @@ export interface LoginResult extends Token {
 }
 
 export interface HealthProfile {
-  id?: string
-  userId?: string
-  realName?: string
-  age?: number
-  gender?: number
-  heightCm?: number
-  weightKg?: number
-  bloodSugarMmol?: number
-  systolicPressure?: number
-  diastolicPressure?: number
-  totalCholesterolMmol?: number
-  heartRate?: number
-  sleepDurationHours?: number
-  bmi?: number
+  id: string
+  userId: string
+  realName: string | null
+  age: number | null
+  birthDate: string | null
+  gender: number | null
+  heightCm: string | null
+  weightKg: string | null
+  bloodSugarMmol: string | null
+  systolicPressure: number | null
+  diastolicPressure: number | null
+  totalCholesterolMmol: string | null
+  heartRate: number | null
+  visionLeft: string | null
+  visionRight: string | null
+  sleepDurationHours: string | null
+  sleepQuality: string | null
+  smokingStatus: number | null
+  drinkingStatus: number | null
+  exerciseHabit: number | null
+  foodPreferences: string | null
+  dailyWaterMl: number | null
+  medicalHistory: string | null
+  allergyHistory: string | null
+  bmi: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export type HealthProfileInput = Omit<HealthProfile, 'id' | 'userId' | 'bmi' | 'createdAt' | 'updatedAt'>
+
+export interface HealthMetricsInput {
+  heightCm?: string | null
+  weightKg?: string | null
+  bloodSugarMmol?: string | null
+  systolicPressure?: number | null
+  diastolicPressure?: number | null
+  totalCholesterolMmol?: string | null
+  heartRate?: number | null
+  visionLeft?: string | null
+  visionRight?: string | null
+  sleepDurationHours?: string | null
+  sleepQuality?: string | null
+  smokingStatus?: number | null
+  drinkingStatus?: number | null
+  exerciseHabit?: number | null
+  foodPreferences?: string | null
+  dailyWaterMl?: number | null
 }
 
 export interface AiMessage {
@@ -64,9 +98,50 @@ export interface AiMessage {
   createdAt: string
 }
 
-export interface HealthRecord extends HealthProfile {
+export interface HealthRecord extends HealthMetricsInput {
   id: string
+  userId: string
   measuredAt: string
-  /** 记录类型：1=日常 2=体检 3=运动后 …（后端常量待定） */
-  recordType?: number
+  source: 'manual' | 'device' | 'import' | 'ai'
+  remark: string | null
+  createdAt: string
+  updatedAt: string
+  warnings?: HealthWarning[]
+}
+
+export interface HealthWarning {
+  metric: string
+  level: string
+  message: string
+}
+
+export interface HealthSummary {
+  bmi: string | null
+  latestHeight: string | null
+  latestWeight: string | null
+  latestBloodSugar: string | null
+  latestSystolicPressure: number | null
+  latestDiastolicPressure: number | null
+  latestHeartRate: number | null
+  latestSleepDurationHours: string | null
+  lastMeasuredAt: string | null
+  measuredAt: Record<string, string>
+  sources: Record<string, string>
+  bmiSource: string | null
+}
+
+export interface HealthTrendPoint {
+  time: string
+  value: string
+  sampleCount: number
+}
+
+export interface HealthTrend {
+  metric: string
+  metricName: string
+  unit: string
+  granularity: string
+  startDate: string
+  endDate: string
+  points: HealthTrendPoint[]
 }

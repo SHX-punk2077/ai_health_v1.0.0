@@ -1,0 +1,183 @@
+/* ============================================================
+   基础排版与全局重置
+   ============================================================ */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: var(--fs-14);
+  line-height: var(--lh-normal);
+  color: var(--neutral-900);
+  background: var(--brand-ivory);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+p,
+figure {
+  margin: 0;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5 {
+  font-weight: 600;
+  line-height: var(--lh-tight);
+  color: var(--neutral-900);
+}
+
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+a {
+  color: var(--brand-teal-700);
+  text-decoration: none;
+}
+
+a:hover {
+  color: var(--brand-forest-700);
+}
+
+button {
+  font-family: inherit;
+}
+
+img {
+  max-width: 100%;
+}
+
+::selection {
+  background: var(--brand-teal-100);
+  color: var(--brand-forest-800);
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand-teal-600);
+  outline-offset: 2px;
+}
+
+/* 数据数字统一使用等宽数字，避免表格/指标跳动 */
+.tabular-nums,
+.num {
+  font-family: var(--font-number);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1, 'cv01' 1;
+}
+
+/* ---------- 滚动条 ---------- */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--neutral-border-strong) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--neutral-border-strong);
+  border-radius: var(--radius-pill);
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--neutral-400);
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ---------- 通用排版工具 ---------- */
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-12);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--brand-teal-700);
+  text-transform: uppercase;
+}
+
+.muted {
+  color: var(--neutral-500);
+}
+
+.faint {
+  color: var(--neutral-400);
+}
+
+.small {
+  font-size: var(--fs-12);
+}
+
+.surface {
+  background: var(--neutral-0);
+  border: 1px solid var(--neutral-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs);
+}
+
+.divider {
+  height: 1px;
+  background: var(--neutral-border);
+  border: 0;
+  margin: var(--sp-4) 0;
+}
+
+/* 骨架屏：真实加载状态使用，不做纯装饰动画 */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--neutral-100);
+  border-radius: var(--radius-sm);
+}
+.skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent);
+  animation: skeleton-sweep 1.4s ease-in-out infinite;
+}
+@keyframes skeleton-sweep {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

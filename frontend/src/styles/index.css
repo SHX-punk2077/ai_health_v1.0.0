@@ -1,30 +1,37 @@
-:root {
-  --app-header-height: 56px;
+@import './tokens.css';
+@import './base.css';
+@import './element.css';
+
+/* ============================================================
+   应用级布局工具类（页面共用，禁止页面各自定义全局布局）
+   ============================================================ */
+.app-page {
+  width: 100%;
+  max-width: var(--layout-content-max);
+  margin: 0 auto;
+  padding: 28px var(--layout-page-gutter) 56px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+  min-width: 0;
 }
 
-* {
-  box-sizing: border-box;
+.app-grid {
+  display: grid;
+  gap: var(--sp-4);
+  grid-template-columns: repeat(12, minmax(0, 1fr));
 }
 
-html,
-body,
-#app {
-  height: 100%;
-  margin: 0;
+@media (max-width: 900px) {
+  .app-page {
+    padding: 20px 18px 44px;
+    gap: var(--sp-5);
+  }
 }
 
-body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif;
-  background: #f5f7fa;
-  color: #303133;
-}
-
-.page-container {
-  padding: 16px;
-}
-
-.page-card {
-  background: #fff;
-  border-radius: 8px;
-  padding: 20px;
+@media (max-width: 560px) {
+  .app-page {
+    padding: 16px 14px 36px;
+    gap: var(--sp-4);
+  }
 }

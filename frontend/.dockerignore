@@ -1,4 +1,12 @@
 node_modules
 dist
 .vite
-.env.local
+.env
+.env.*
+*.log
+npm-debug.log*
+.git
+.gitignore
+.idea
+.vscode
+coverage

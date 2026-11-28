@@ -5,6 +5,7 @@ import axios, {
 } from 'axios'
 import { ElMessage } from 'element-plus'
 import { clearToken, getToken, redirectToLogin } from '@/utils/auth'
+import { applyBusinessError, type BusinessErrorEffects } from '@/utils/request-error'
 import type { ApiBody } from '@/types/api'
 
 const instance: AxiosInstance = axios.create({
@@ -20,13 +21,17 @@ instance.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   return config
 })
 
-// 业务错误码统一提示；2xxxx 段属于认证类错误，直接踢回登录页
+// 业务错误码统一提示；只有明确的认证失效码才清除 Token 并跳转登录。
+const businessErrorEffects: BusinessErrorEffects = {
+  clearToken,
+  redirectToLogin,
+  notify: (message) => {
+    ElMessage.error(message)
+  },
+}
+
 function handleBusinessError(code: number, message: string): void {
-  if (code >= 20001 && code < 30000) {
-    clearToken()
-    redirectToLogin()
-  }
-  ElMessage.error(message || '请求失败')
+  applyBusinessError(code, message, businessErrorEffects)
 }
 
 instance.interceptors.response.use(
@@ -47,6 +52,9 @@ instance.interceptors.response.use(
       clearToken()
       redirectToLogin()
       ElMessage.error('登录已过期，请重新登录')
+    } else if (status === 403) {
+      // 无响应体的 403 仍是“无权限”，不能按登录失效处理。
+      ElMessage.error('没有权限执行该操作')
     } else {
       ElMessage.error(error?.message || '网络异常')
     }
