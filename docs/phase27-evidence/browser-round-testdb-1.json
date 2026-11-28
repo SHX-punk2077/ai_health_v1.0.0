@@ -1,0 +1,92 @@
+{
+  "steps": [
+    {
+      "viewport": "1440x900"
+    },
+    {
+      "goto": "/login",
+      "result": "/login"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\01-login-desktop.png",
+      "meta": {
+        "w": 1440,
+        "h": 900,
+        "sw": 1440,
+        "sh": 900,
+        "title": "登录",
+        "url": "/login"
+      }
+    },
+    {
+      "login": "step4_demo_a_mwr7t1cx",
+      "result": "/login"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\02-testdb-dashboard-desktop.png",
+      "meta": {
+        "w": 1440,
+        "h": 900,
+        "sw": 1440,
+        "sh": 900,
+        "title": "登录",
+        "url": "/login"
+      }
+    },
+    {
+      "goto": "/sport",
+      "result": "/login?redirect=/sport"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\03-testdb-sport-home-desktop.png",
+      "meta": {
+        "w": 1440,
+        "h": 900,
+        "sw": 1440,
+        "sh": 900,
+        "title": "登录",
+        "url": "/login?redirect=/sport"
+      }
+    },
+    {
+      "goto": "/health/profile?tab=records",
+      "result": "/login?redirect=/health/profile?tab=records"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\04-testdb-health-records-desktop.png",
+      "meta": {
+        "w": 1440,
+        "h": 900,
+        "sw": 1440,
+        "sh": 900,
+        "title": "登录",
+        "url": "/login?redirect=/health/profile?tab=records"
+      }
+    }
+  ],
+  "consoleErrors": [],
+  "exceptions": [],
+  "failedRequests": [],
+  "checks": {
+    "loginPage": {
+      "lang": "zh-CN",
+      "hasLoginText": true,
+      "hasTechHint": false,
+      "hasLorem": false,
+      "overflowCount": 0,
+      "cardCount": 0
+    },
+    "afterLogin": {
+      "path": "/login",
+      "bodyLen": 326,
+      "hasGreeting": false,
+      "toast": "尝试次数过多，请稍后再试"
+    },
+    "sportHome": {
+      "hasError": false,
+      "hasConfig": false,
+      "hasRisk": false,
+      "textSample": "AI 健康管理平台\n\n临床智能 · 个人健康管理\n\n让每一次健康记录\n都成为可用的健康洞察\n\n汇集健康档案、测量记录与运动建议，并由可溯源的知识检索为你提供健康问答。数据如何使用，始终由你决定。\n\n个人健康档案\n按登录身份隔离的健康数据空间\n逐次授权\n个人健康咨询每次单独授权，拒绝即不读取\n有据可查\n知识问答展示引用来源，便于核对\n\n健康建议仅供参考，不能替代医生诊断。如出现急性不适，请及时就医。"
+    }
+  }
+}

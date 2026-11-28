@@ -1,0 +1,308 @@
+{
+  "steps": [
+    {
+      "viewport": "1440x900"
+    },
+    {
+      "error": "eval failed: {\"exceptionId\":1,\"text\":\"Uncaught\",\"lineNumber\":0,\"columnNumber\":9,\"scriptId\":\"3\",\"stackTrace\":{\"callFrames\":[{\"functionName\":\"\",\"scriptId\":\"3\",\"url\":\"\",\"lineNumber\":0,\"columnNumber\":70}]},\"exception\":{\"type\":\"object\",\"subtype\":\"error\",\"className\":\"DOMException\",\"description\":\"SecurityError: Failed to read the 'localStorage' property from 'Window': Access is denied for this document.\\n    at <anonymous>:1:71\",\"objectId\":\"-5626077979886368888.1.2\",\"preview\":{\"type\":\"object\",\"subtype\":\"error\",\"description\":\"SecurityError: Failed to read the 'localStorage' property from 'Window': Access is denied for this document.\\n    at <anonymous>:1:71\",\"overflow\":false,\"properties\":[{\"name\":\"stack\",\"type\":\"string\",\"value\":\"SecurityError: Failed to read the 'localStorage' p…denied for this document.\\n    at <anonymous>:1:71\"},{\"name\":\"code\",\"type\":\"number\",\"value\":\"18\"},{\"name\":\"name\",\"type\":\"string\",\"value\":\"SecurityError\"},{\"name\":\"message\",\"type\":\"string\",\"value\":\"Failed to read the 'localStorage' property from 'Window': Access is denied for this document.\"}]}}}",
+      "step": {
+        "op": "clearStorage"
+      }
+    },
+    {
+      "login": "step4_demo_a_mwr7t1cx",
+      "result": "/dashboard"
+    },
+    {
+      "goto": "/sport/history",
+      "result": "/sport/history"
+    },
+    {
+      "error": "eval failed: {\"exceptionId\":2,\"text\":\"Uncaught\",\"lineNumber\":0,\"columnNumber\":165,\"scriptId\":\"66\",\"stackTrace\":{\"callFrames\":[{\"functionName\":\"\",\"scriptId\":\"66\",\"url\":\"\",\"lineNumber\":0,\"columnNumber\":171},{\"functionName\":\"\",\"scriptId\":\"66\",\"url\":\"\",\"lineNumber\":0,\"columnNumber\":249}]},\"exception\":{\"type\":\"object\",\"subtype\":\"error\",\"className\":\"Error\",\"description\":\"Error: button not found: 查看详情\\n    at <anonymous>:1:172\\n    at <anonymous>:1:250\",\"objectId\":\"-5626077979886368888.3.2\"}}",
+      "step": {
+        "op": "eval",
+        "label": "open first history detail",
+        "js": "var b = Array.from(document.querySelectorAll('button')).find(function(x){ return (x.textContent||'').replace(/\\s+/g,'').indexOf(\"查看详情\") >= 0; }); if(!b) throw new Error('button not found: 查看详情'); b.click(); return b.textContent.trim();"
+      }
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\70-testdb-sport-detail-desktop.png",
+      "meta": {
+        "w": 1440,
+        "h": 900,
+        "sw": 1440,
+        "sh": 900,
+        "title": "运动建议历史",
+        "url": "/sport/history"
+      }
+    },
+    {
+      "viewport": "390x844"
+    },
+    {
+      "goto": "/sport",
+      "result": "/sport"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\71-testdb-sport-home-mobile.png",
+      "meta": {
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "sh": 844,
+        "title": "运动管理",
+        "url": "/sport"
+      }
+    },
+    {
+      "goto": "/sport/config",
+      "result": "/sport/config"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\72-testdb-sport-config-mobile.png",
+      "meta": {
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "sh": 844,
+        "title": "运动配置",
+        "url": "/sport/config"
+      }
+    },
+    {
+      "goto": "/sport/advice",
+      "result": "/sport/advice"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\73-testdb-sport-advice-mobile.png",
+      "meta": {
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "sh": 844,
+        "title": "生成运动建议",
+        "url": "/sport/advice"
+      }
+    },
+    {
+      "goto": "/sport/history",
+      "result": "/sport/history"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\74-testdb-sport-history-mobile.png",
+      "meta": {
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "sh": 844,
+        "title": "运动建议历史",
+        "url": "/sport/history"
+      }
+    },
+    {
+      "goto": "/sport/library",
+      "result": "/sport/library"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\75-testdb-sport-library-mobile.png",
+      "meta": {
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "sh": 844,
+        "title": "运动知识库",
+        "url": "/sport/library"
+      }
+    },
+    {
+      "viewport": "768x1024"
+    },
+    {
+      "goto": "/sport",
+      "result": "/sport"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\76-testdb-sport-home-tablet.png",
+      "meta": {
+        "w": 768,
+        "h": 1024,
+        "sw": 768,
+        "sh": 1024,
+        "title": "运动管理",
+        "url": "/sport"
+      }
+    },
+    {
+      "goto": "/sport/advice",
+      "result": "/sport/advice"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\77-testdb-sport-advice-tablet.png",
+      "meta": {
+        "w": 768,
+        "h": 1024,
+        "sw": 768,
+        "sh": 1024,
+        "title": "生成运动建议",
+        "url": "/sport/advice"
+      }
+    },
+    {
+      "goto": "/sport/history",
+      "result": "/sport/history"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\78-testdb-sport-history-tablet.png",
+      "meta": {
+        "w": 768,
+        "h": 1024,
+        "sw": 768,
+        "sh": 1024,
+        "title": "运动建议历史",
+        "url": "/sport/history"
+      }
+    },
+    {
+      "viewport": "1440x900"
+    },
+    {
+      "login": "step4_demo_b_mwr7t1cx",
+      "result": "/dashboard"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\79-testdb-login-b-desktop.png",
+      "meta": {
+        "w": 1440,
+        "h": 900,
+        "sw": 1440,
+        "sh": 900,
+        "title": "健康总览",
+        "url": "/dashboard"
+      }
+    },
+    {
+      "goto": "/sport",
+      "result": "/sport"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\80-testdb-sport-home-empty-desktop.png",
+      "meta": {
+        "w": 1440,
+        "h": 900,
+        "sw": 1440,
+        "sh": 900,
+        "title": "运动管理",
+        "url": "/sport"
+      }
+    },
+    {
+      "goto": "/sport/advice",
+      "result": "/sport/advice"
+    },
+    {
+      "eval": "click generate without consent",
+      "value": "生成运动建议"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\81-testdb-sport-advice-consent-desktop.png",
+      "meta": {
+        "w": 1440,
+        "h": 900,
+        "sw": 1440,
+        "sh": 900,
+        "title": "生成运动建议",
+        "url": "/sport/advice"
+      }
+    },
+    {
+      "eval": "decline consent",
+      "value": "拒绝授权"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\82-testdb-sport-advice-declined-desktop.png",
+      "meta": {
+        "w": 1440,
+        "h": 900,
+        "sw": 1440,
+        "sh": 900,
+        "title": "生成运动建议",
+        "url": "/sport/advice"
+      }
+    },
+    {
+      "eval": "generate again to show consent",
+      "value": "生成运动建议"
+    },
+    {
+      "eval": "agree consent",
+      "value": "同意并继续生成"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\83-testdb-sport-advice-result-desktop.png",
+      "meta": {
+        "w": 1440,
+        "h": 900,
+        "sw": 1440,
+        "sh": 900,
+        "title": "生成运动建议",
+        "url": "/sport/advice"
+      }
+    },
+    {
+      "goto": "/sport/config",
+      "result": "/sport/config"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\84-testdb-sport-config-empty-desktop.png",
+      "meta": {
+        "w": 1440,
+        "h": 900,
+        "sw": 1440,
+        "sh": 900,
+        "title": "运动配置",
+        "url": "/sport/config"
+      }
+    }
+  ],
+  "consoleErrors": [],
+  "exceptions": [],
+  "failedRequests": [],
+  "checks": {
+    "sportDetail": {
+      "hasDetail": true,
+      "overflow": false,
+      "len": 1907
+    },
+    "sportMobile": {
+      "path": "/sport/library",
+      "overflow": false,
+      "bodyW": 390,
+      "innerW": 390
+    },
+    "sportTablet": {
+      "path": "/sport/history",
+      "overflow": false,
+      "innerW": 768
+    },
+    "sportHomeEmpty": {
+      "hasSetup": true,
+      "overflow": false
+    },
+    "adviceConsent": {
+      "hasPanel": true,
+      "hasDecline": true,
+      "hasCategory": true,
+      "overflow": false
+    },
+    "adviceDeclined": {
+      "hasDeclined": false,
+      "overflow": false
+    },
+    "adviceResult": {
+      "hasRisk": true,
+      "hasUnknown": true,
+      "hasNoPlan": true,
+      "overflow": false
+    }
+  }
+}

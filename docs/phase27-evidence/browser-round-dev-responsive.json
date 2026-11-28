@@ -1,0 +1,249 @@
+{
+  "steps": [
+    {
+      "viewport": "390x844"
+    },
+    {
+      "error": "eval failed: {\"exceptionId\":1,\"text\":\"Uncaught\",\"lineNumber\":0,\"columnNumber\":9,\"scriptId\":\"3\",\"stackTrace\":{\"callFrames\":[{\"functionName\":\"\",\"scriptId\":\"3\",\"url\":\"\",\"lineNumber\":0,\"columnNumber\":70}]},\"exception\":{\"type\":\"object\",\"subtype\":\"error\",\"className\":\"DOMException\",\"description\":\"SecurityError: Failed to read the 'localStorage' property from 'Window': Access is denied for this document.\\n    at <anonymous>:1:71\",\"objectId\":\"-6387191723299958248.1.2\",\"preview\":{\"type\":\"object\",\"subtype\":\"error\",\"description\":\"SecurityError: Failed to read the 'localStorage' property from 'Window': Access is denied for this document.\\n    at <anonymous>:1:71\",\"overflow\":false,\"properties\":[{\"name\":\"stack\",\"type\":\"string\",\"value\":\"SecurityError: Failed to read the 'localStorage' p…denied for this document.\\n    at <anonymous>:1:71\"},{\"name\":\"code\",\"type\":\"number\",\"value\":\"18\"},{\"name\":\"name\",\"type\":\"string\",\"value\":\"SecurityError\"},{\"name\":\"message\",\"type\":\"string\",\"value\":\"Failed to read the 'localStorage' property from 'Window': Access is denied for this document.\"}]}}}",
+      "step": {
+        "op": "clearStorage"
+      }
+    },
+    {
+      "goto": "/login",
+      "result": "/login"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\50-login-mobile.png",
+      "meta": {
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "sh": 844,
+        "title": "登录",
+        "url": "/login"
+      }
+    },
+    {
+      "login": "demo_user_a",
+      "result": "/dashboard"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\51-dev-dashboard-mobile.png",
+      "meta": {
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "sh": 844,
+        "title": "健康总览",
+        "url": "/dashboard"
+      }
+    },
+    {
+      "goto": "/health/profile",
+      "result": "/health/profile"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\52-dev-health-profile-mobile.png",
+      "meta": {
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "sh": 844,
+        "title": "健康档案",
+        "url": "/health/profile"
+      }
+    },
+    {
+      "goto": "/health/profile?tab=records",
+      "result": "/health/profile?tab=records"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\53-dev-health-records-mobile.png",
+      "meta": {
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "sh": 844,
+        "title": "健康档案",
+        "url": "/health/profile?tab=records"
+      }
+    },
+    {
+      "goto": "/ai/chat",
+      "result": "/ai/chat"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\54-dev-ai-welcome-mobile.png",
+      "meta": {
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "sh": 844,
+        "title": "AI 健康助手",
+        "url": "/ai/chat"
+      }
+    },
+    {
+      "eval": "click-personal-mobile",
+      "value": 3
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\55-dev-ai-consent-mobile.png",
+      "meta": {
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "sh": 844,
+        "title": "AI 健康助手",
+        "url": "/ai/chat"
+      }
+    },
+    {
+      "eval": "refuse-mobile",
+      "value": true
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\56-dev-ai-refused-mobile.png",
+      "meta": {
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "sh": 844,
+        "title": "AI 健康助手",
+        "url": "/ai/chat"
+      }
+    },
+    {
+      "goto": "/settings",
+      "result": "/settings"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\57-dev-settings-mobile.png",
+      "meta": {
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "sh": 844,
+        "title": "个人设置",
+        "url": "/settings"
+      }
+    },
+    {
+      "goto": "/this-page-does-not-exist",
+      "result": "/this-page-does-not-exist"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\58-dev-404-mobile.png",
+      "meta": {
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "sh": 844,
+        "title": "404",
+        "url": "/this-page-does-not-exist"
+      }
+    },
+    {
+      "viewport": "768x1024"
+    },
+    {
+      "goto": "/dashboard",
+      "result": "/dashboard"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\59-dev-dashboard-tablet.png",
+      "meta": {
+        "w": 768,
+        "h": 1024,
+        "sw": 768,
+        "sh": 1024,
+        "title": "健康总览",
+        "url": "/dashboard"
+      }
+    },
+    {
+      "goto": "/health/profile?tab=records",
+      "result": "/health/profile?tab=records"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\60-dev-records-tablet.png",
+      "meta": {
+        "w": 768,
+        "h": 1024,
+        "sw": 768,
+        "sh": 1024,
+        "title": "健康档案",
+        "url": "/health/profile?tab=records"
+      }
+    },
+    {
+      "goto": "/ai/chat",
+      "result": "/ai/chat"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\61-dev-ai-tablet.png",
+      "meta": {
+        "w": 768,
+        "h": 1024,
+        "sw": 768,
+        "sh": 1024,
+        "title": "AI 健康助手",
+        "url": "/ai/chat"
+      }
+    }
+  ],
+  "consoleErrors": [],
+  "exceptions": [],
+  "failedRequests": [],
+  "checks": {
+    "loginMobile": {
+      "overflow": false,
+      "hasLogin": true,
+      "hasTech": false
+    },
+    "dashboardMobile": {
+      "statCards": 7,
+      "overflow": false,
+      "hasMenuButton": true,
+      "scrolled": 390
+    },
+    "profileMobile": {
+      "overflow": false,
+      "statCards": 7
+    },
+    "recordsMobile": {
+      "overflow": false,
+      "hasTable": true,
+      "tableWrapScroll": false,
+      "bodyTableWidth": 860
+    },
+    "aiWelcomeMobile": {
+      "overflow": false,
+      "hasSuggestions": 3,
+      "sideVisible": false
+    },
+    "aiConsentMobile": {
+      "hasPanel": true,
+      "overflow": false,
+      "categories": 2
+    },
+    "settingsMobile": {
+      "overflow": false,
+      "hasProfileForm": true,
+      "hasSecurity": true
+    },
+    "dashboardTablet": {
+      "overflow": false,
+      "statCards": 7
+    },
+    "recordsTablet": {
+      "overflow": false,
+      "rows": 10
+    },
+    "aiTablet": {
+      "overflow": false,
+      "sideVisible": false
+    }
+  }
+}

@@ -698,16 +698,277 @@ page 默认 1，pageSize 默认 10、上限 100；非法分页参数自动归一
 ## 运动 `/api/v1/sport`
 
 > 路径已从复数的 `/api/v1/sports/*` 统一为单数 `/api/v1/sport/*`；旧路径不再注册（404）。
-> 前端当前没有任何运动接口调用；该模块接口仍为阶段五实现，现阶段返回 10003。
+> 运动配置只允许当前 JWT 用户访问；服务端不从请求体读取 `userId` 决定归属。
+> 公共字典是只读数据，不提供本阶段的 POST/PUT 管理接口（现有写接口仍返回 10003）。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | /types | 运动类型字典 |
-| GET | /infos | 运动建议（可选 typeCode） |
-| GET | /infos/:id | 运动建议详情（阶段五） |
-| GET | /diseases | 疾病禁忌（可选 diseaseName、riskLevel） |
-| POST | /infos | sport:create |
-| PUT | /infos/:id | sport:update |
+| GET | /config | 当前用户的运动配置；未配置返回 `data: null` |
+| PUT | /config | 创建或整体替换当前用户的运动配置 |
+| GET | /types | 运动类型字典（仅启用项，缓存 1 小时） |
+| GET | /infos | 运动建议字典分页（仅启用项，可选 typeCode） |
+| GET | /diseases | 疾病禁忌字典分页（可选 diseaseName、typeCode、riskLevel） |
+| POST | /recommendations | 生成并保存当前用户的运动建议 |
+| GET | /recommendations | 当前用户运动建议历史分页（摘要，不含计划与健康快照） |
+| GET | /recommendations/:id | 当前用户单条运动建议详情 |
+
+上表 8 个接口：登录：是；权限：仅登录。用户配置、运动建议与健康快照均不进入 Redis；公共字典可按 `aihealth:cache:sport:types` 缓存。
+时间字段为 UTC 的 RFC3339 字符串。运动建议不是医学诊断，`code=0` 也不表示用户健康状态正常。
+
+### 运动配置
+
+**GET /api/v1/sport/config**
+
+- 只查询 JWT 当前用户；Repository 查询条件必须包含 `user_id`。
+- 未配置不是错误：HTTP 200，`code=0`，`data=null`。
+- 成功：`data` 为 SportConfig。
+
+**PUT /api/v1/sport/config**
+
+- 首次 PUT 创建，后续 PUT 整体替换同一行（`user_id` 唯一）；重复调用不会新增配置行。
+- 必填字段：`goal`、`experience`、`weeklyTarget`、`sessionMinutes`。缺字段、空字符串或越界均返回 10001。
+- 可选字段：`preferredTypeIds`、`limitations`。省略、显式 `null` 或空数组表示清空。
+- `preferredTypeIds` 最多 5 个，不能为 0、不能重复，且必须存在并处于启用状态；否则返回 50003。
+- `limitations` 为用户明确填写的运动限制，去首尾空白后为空写 NULL，最多 500 个字符（按 Unicode 字符计）。
+- 成功返回数据库中的完整配置，HTTP 200、`code=0`。
+
+请求字段：
+
+| 字段 | 类型 | 必填 | 取值/约束 |
+| --- | --- | --- | --- |
+| goal | string | 是 | `lose_weight` / `improve_endurance` / `general_health` / `improve_flexibility` |
+| experience | string | 是 | `none` / `beginner` / `intermediate` / `advanced` |
+| weeklyTarget | int | 是 | 1–7，每周运动天数 |
+| sessionMinutes | int | 是 | 10–120，单次运动时长（分钟） |
+| preferredTypeIds | uint64[] | 否 | 最多 5 个已启用的运动类型 ID；查询 `GET /types` |
+| limitations | string | 否 | 最多 500 字符；空白字符串写 NULL |
+
+受保护字段：`id`、`userId`、`user_id`、`createdAt`、`created_at`、`updatedAt`、`updated_at`。
+请求体只要出现任一字段（包括显式 `null`）即返回 10001，不执行更新。`user_id`、`id`、`created_at` 永远不会被客户端改写。
+
+```json
+{
+  "goal": "lose_weight",
+  "experience": "beginner",
+  "weeklyTarget": 3,
+  "sessionMinutes": 30,
+  "preferredTypeIds": [1, 2],
+  "limitations": "膝盖旧伤，避免跳跃"
+}
+```
+
+成功响应：
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "id": "1",
+    "userId": "4",
+    "goal": "lose_weight",
+    "experience": "beginner",
+    "weeklyTarget": 3,
+    "sessionMinutes": 30,
+    "preferredTypeIds": [1, 2],
+    "limitations": "膝盖旧伤，避免跳跃",
+    "createdAt": "2026-11-22T01:00:00Z",
+    "updatedAt": "2026-11-22T01:00:00Z"
+  }
+}
+```
+
+未配置响应：
+
+```json
+{ "code": 0, "message": "ok", "data": null }
+```
+
+### 运动建议
+
+**POST /api/v1/sport/recommendations**
+
+生成流程固定为：校验症状白名单 → 调用风险评估（读取当前用户运动配置、健康档案与近 90 天健康记录）→ 按风险等级决定是否生成计划 → 保存快照。服务端不从请求体读取 `userId`，归属只来自 JWT。
+
+请求字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| symptomFlags | string[] | 否 | 用户**明确报告**的症状标记；最多 10 个，不能为空字符串，必须在白名单内 |
+
+症状白名单：`chest_pain`、`chest_tightness`、`dyspnea`、`syncope`、`severe_dizziness`、`palpitation`；同时接受中文别名 `胸痛`、`胸闷`、`呼吸困难`、`晕厥`、`严重头晕`、`心悸`，保存时统一为英文标记。
+
+- 省略 `symptomFlags` 或传 `null`：表示用户本次未填写，保存为 NULL，响应为 `null`；不能解释为“确认没有症状”。
+- 显式传 `[]`：表示用户明确表示没有列出的症状，保存为 JSON `[]`，响应为 `[]`。
+- 出现白名单外标记、空字符串或超过 10 个：HTTP 200、`code=10001`，不生成也不保存；重复项自动去重。
+- 服务端不会从自由文本推断症状或疾病。
+
+受保护字段：`id`、`userId`、`user_id`、`generatedAt`、`generated_at`、`riskLevel`、`healthSnapshot`。请求体出现任一字段（包括显式 `null`）即返回 10001。
+
+请求示例：
+
+```json
+{
+  "symptomFlags": ["chest_tightness"]
+}
+```
+
+风险分支：
+
+| riskLevel | 计划 | 说明 |
+| --- | --- | --- |
+| high | `[]` | 用户明确报告高风险症状；`seekMedicalAttention=true`，返回 critical 安全提示，提示停止运动并就医 |
+| medium | `[]` | 存在需谨慎处理的风险；只返回说明，不生成普通计划（本批规则引擎尚无 medium 触发规则） |
+| unknown | `[]` | 无配置、无档案/记录、指标不足、指标过期或超出工程范围、身高体重不完整；返回数据不足原因，不得视为 low |
+| low | 1 条保守计划 | 仅表示“未命中当前已配置的风险规则”，不代表医学低风险或已确认适合运动 |
+
+`low` 计划限制：
+
+- 优先使用用户 `preferredTypeIds`，其次按运动目标选择已启用的字典类型，不创建字典项。
+- 单次时长不超过配置的 `sessionMinutes`；经验为 `none` 时最多 20 分钟，`beginner` 最多 30 分钟。
+- 每周频率不超过 `weeklyTarget`；`none` 最多 3 天，`beginner` 最多 4 天。
+- 强度最高只到中等；不生成高强度、极限训练或疾病治疗方案。
+- 用户填写的 `limitations` 必须进入 `precautions`。
+- 数据质量问题（指标缺失、过期、超范围等）进入 `warnings`。
+
+保存语义：
+
+- 有运动配置时，无论 high/medium/unknown/low 都保存本次结果，便于用户回看安全提示；`saved=true`、`id` 为字符串。
+- 无运动配置时，表字段 `goal/experience/weekly_target/session_minutes` 均为 NOT NULL，服务端不会编造配置快照，因此本次只返回内存分析结果：`saved=false`、`id=null`，不写库。这是当前阶段的明确限制，后续如需保存无配置分析需先评审表结构。
+- 保存失败返回 `code=10004`，不会返回伪造的成功结果；响应不包含 SQL、表名或连接信息。
+- 健康快照只保存本次实际使用的指标（`heightCm`、`weightKg`、`bloodSugarMmol`、`systolicPressure`、`diastolicPressure`、`heartRate`、`sleepDurationHours`）及 BMI/来源；不保存完整档案、病史、过敏史、姓名或用户身份信息。
+- 历史记录创建后不提供修改接口。
+- `ruleVersion` 为 `sport-risk-v1+sport-plan-v1`，分别对应风险评估与计划模板版本。
+
+成功响应示例（low）：
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "id": "12",
+    "configId": "3",
+    "goal": "lose_weight",
+    "experience": "beginner",
+    "weeklyTarget": 3,
+    "sessionMinutes": 30,
+    "riskLevel": "low",
+    "seekMedicalAttention": false,
+    "summary": "已根据你的运动目标和当前健康数据生成基础运动建议：每周 3 天，每次约 30 分钟，以跑步为主。该建议为一般健康管理建议，不构成医学诊断。",
+    "plan": [
+      {
+        "typeId": "2",
+        "typeCode": "running",
+        "typeName": "跑步",
+        "content": "采用慢速跑与步行交替的方式，以呼吸不急促为准，不追求速度。",
+        "durationMinutes": 30,
+        "weeklyFrequency": 3,
+        "intensity": "低强度",
+        "precautions": [
+          "运动前热身 5-10 分钟，运动后缓慢放松，不要突然停止。",
+          "出现胸痛、胸闷、呼吸困难、头晕或心悸时立即停止运动并及时就医。",
+          "根据当天身体感受调整强度，不要为了完成目标而勉强坚持。",
+          "已记录的运动限制：膝盖旧伤，避免跳跃",
+          "如运动限制涉及伤病或运动中持续不适，请先咨询专业人员。"
+        ]
+      }
+    ],
+    "warnings": [
+      {
+        "code": "plan_general_advice",
+        "level": "info",
+        "message": "本建议为一般健康管理建议，不代表已确认你适合运动，也不构成医学诊断。"
+      }
+    ],
+    "symptomFlags": null,
+    "healthSnapshot": {
+      "metrics": {
+        "heightCm": {"metric": "heightCm", "name": "身高", "value": "176.00", "unit": "cm", "measuredAt": "2026-11-22T01:00:00Z", "source": "record"},
+        "weightKg": {"metric": "weightKg", "name": "体重", "value": "71.00", "unit": "kg", "measuredAt": "2026-11-22T01:00:00Z", "source": "record"}
+      },
+      "bmi": "22.92",
+      "bmiSource": "record"
+    },
+    "ruleVersion": "sport-risk-v1+sport-plan-v1",
+    "saved": true,
+    "generatedAt": "2026-11-22T02:00:00Z",
+    "createdAt": "2026-11-22T02:00:00Z"
+  }
+}
+```
+
+high 结果除 `riskLevel`、`seekMedicalAttention`、`warnings` 外，`plan` 恒为 `[]`；不得展示普通强度、时长或频率。
+
+结果页展示约束（前端统一以 `canShowSportPlan` 判断，后端接口结构不变）：
+
+- 只有 `riskLevel=low` 且 `plan` 非空时，才展示运动计划和运动目标、经验、每周目标、单次时长这四项配置摘要。
+- `low` 但 `plan=[]` 时，只保留风险提示，不展示上述配置摘要。
+- `high`、`medium`、`unknown` 即使接口意外返回非空 `plan`，也不得展示计划或上述配置摘要。`high` 保留红色安全提示，`medium` 保留谨慎提示，`unknown` 保留数据不足说明。
+- `saved=true` 时可提示“运动配置仍保留，本次没有生成可展示的运动计划”，但不得把配置值包装成本次运动安排。
+- 历史列表只展示生成时间、目标、风险等级和摘要，不展示计划或频率/时长配置摘要。
+
+**GET /api/v1/sport/recommendations**
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| page | int | 否 | 默认 1，最小 1 |
+| pageSize | int | 否 | 默认 10，最大 100 |
+
+- 只查询 JWT 当前用户；排序固定 `generated_at DESC, id DESC`。
+- `data` 为 `{ list, total, page, pageSize }`，列表项只含摘要字段：`id`、`configId`、`goal`、`experience`、`weeklyTarget`、`sessionMinutes`、`riskLevel`、`seekMedicalAttention`、`summary`、`ruleVersion`、`generatedAt`。
+- 列表不返回 `plan`、`warnings`、`symptomFlags`、`healthSnapshot`，减少敏感数据默认传输。
+- 无数据返回空数组与 `total=0`，不是错误。
+
+**GET /api/v1/sport/recommendations/:id**
+
+- 查询条件同时包含 `id` 与 JWT 当前 `user_id`；不存在或属于其他用户统一返回 `code=50002`（HTTP 200），不区分“不存在”和“无权访问”。
+- 非法 `id`（非数字或 0）返回 10001。
+- 成功返回完整建议：`plan`、`warnings`、`symptomFlags`、`healthSnapshot`、`ruleVersion`、`generatedAt` 等。
+- 历史详情中的 `plan/warnings/snapshot` 来自生成时保存的快照，不随当前配置或健康数据变化。
+
+### 公共字典
+
+**GET /api/v1/sport/types**
+
+- 无查询参数；只返回 `status=1` 的类型，按 `id ASC`。
+- 成功：`data` 为数组；无数据返回 `[]`。
+- 结果可缓存 1 小时；Redis 不可用时自动回源数据库，不影响接口。
+
+**GET /api/v1/sport/infos**
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| page | int | 否 | 默认 1，最小 1 |
+| pageSize | int | 否 | 默认 10，最大 100 |
+| typeCode | string | 否 | 运动类型编码；不存在或停用返回空分页 |
+
+- 只返回启用中的运动建议字典，按 `id DESC`；`data` 为 `{ list, total, page, pageSize }`。
+- 本阶段不实现 `GET /infos/:id` 详情。
+
+**GET /api/v1/sport/diseases**
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| page | int | 否 | 默认 1，最小 1 |
+| pageSize | int | 否 | 默认 10，最大 100 |
+| diseaseName | string | 否 | 按疾病名称模糊匹配 |
+| typeCode | string | 否 | 运动类型编码；不存在或停用返回空分页 |
+| riskLevel | int | 否 | 1 低、2 中、3 高；其它值返回 10001 |
+
+- 按 `risk_level DESC, id ASC` 返回；`data` 为 `{ list, total, page, pageSize }`。
+
+### 运动模块错误码
+
+| code | 含义 | 典型场景 |
+| --- | --- | --- |
+| 10001 | 参数错误 | JSON/分页/枚举/范围非法；缺必填配置；出现受保护字段 |
+| 20001 | 未登录 | 缺少有效 accessToken |
+| 20002 | 令牌无效 | JWT 签名、过期或白名单校验失败 |
+| 50002 | 运动建议不存在 | 建议 id 不存在或属于其他用户（不区分两者） |
+| 50003 | 运动偏好类型不存在或已停用 | preferredTypeIds 含不存在/停用的类型 |
+| 50004 | 暂无可用的运动类型模板 | low 分支生成计划时启用字典为空 |
+| 10004 | 服务器内部错误 | 数据库等内部错误；响应不包含 SQL、表名或连接信息 |
 
 ## AI `/api/v1/ai`
 
@@ -715,9 +976,11 @@ page 默认 1，pageSize 默认 10、上限 100；非法分页参数自动归一
 | --- | --- | --- |
 | GET | /conversations | 会话列表（updated_at 倒序） |
 | POST | /conversations | 新建会话 |
+| GET | /conversations/:id | 会话详情 |
 | GET | /conversations/:id/messages | 消息分页 |
 | DELETE | /conversations/:id | 软删会话 |
 | POST | /chat | 提问，按用户限流 20 次/分钟 |
+| POST | /agent/chat | 统一意图入口，按用户限流 20 次/分钟 |
 `/chat` 的 `data` 结构：
 
 ```json
@@ -726,15 +989,40 @@ page 默认 1，pageSize 默认 10、上限 100；非法分页参数自动归一
   "userMessageId": "5001",
   "assistantMessageId": "5002",
   "answer": "……",
-  "model": "deepseek-chat",
-  "tokens": 320
+  "model": "deepseek-flash",
+  "usage": {"promptTokens": 280, "completionTokens": 40, "totalTokens": 320},
+  "citations": [],
+  "retrieval": {"strategy": "hybrid", "candidateCount": 0, "returnedCount": 0, "contextChunks": 0, "rerankUsed": false},
+  "insufficientEvidence": false,
+  "evidenceStatus": "none",
+  "mode": "model"
 }
 ```
 
-`stream=true` 时改为 `text/event-stream`，逐条推送 `data: {"delta":"..."}`，以 `data: [DONE]` 结束。
+`/chat` 不支持 SSE。请求 DTO 保留 `stream` 字段用于兼容识别，但传 `stream=true` 会被拒绝，不会返回 `text/event-stream`。
+
+`POST /agent/chat` 请求字段：`conversationId`（可选）、`message`（必填）、`healthDataConsent`（仅对当前请求有效）及 `symptomFlags`（运动意图可选）。响应含 `intent`（`KNOWLEDGE_QA`、`PERSONAL_HEALTH`、`SPORT_RECOMMENDATION` 或 `CLARIFY`），并按结果包含 `answer`、`sportDraft`、`consentRequired`、`dataCategories`/`dataCategoriesUsed` 等字段。分类由硬编码关键词规则匹配，不是模型规划器。个人健康数据流与现行隐私承诺存在治理冲突，状态为 `PENDING USER GOVERNANCE DECISION`；本说明不代表批准该数据流。
+
+## 内部知识接口（非普通用户 API）
+
+以下 Go API 路径均位于 `/internal/v1/knowledge`，通过 `X-Internal-Token` 和 fail-closed 内部认证保护，不使用 JWT 用户身份：
+
+| 方法 | 路径 | 用途 |
+| --- | --- | --- |
+| POST | `/documents/import` | 导入文档 |
+| GET | `/documents/status` | 查询文档状态 |
+| GET | `/index/chunks` | 分页拉取索引切片 |
+| POST | `/index/chunks/validate` | 校验候选切片 |
+| POST | `/index/versions` | 创建索引版本 |
+| GET | `/index/versions/active` | 查询当前 active 版本 |
+| POST | `/index/versions/:id/build-result` | 回写构建结果 |
+| POST | `/index/versions/:id/activate` | 激活索引版本 |
+| POST | `/index/versions/:id/fail` | 标记索引构建失败 |
+| POST | `/retrieval/search` | 混合检索 |
+
+Python RAG sidecar 的 `/internal/v1/...` 是另一个服务的路由，不应与上述 Go API 混为一谈。其部署和连通尚未通过 Docker 运行时验收。
 
 ### AI 上游说明
 
-后端统一走 OpenAI 兼容协议，国内厂商优先：`deepseek`（默认推荐）/ `qwen`（通义千问）/ `glm`（智谱）
-/ `moonshot`（Kimi），`openai` 仅作备用，`mock` 用于离线开发。切换方式见 [ai.md](./ai.md)。
-上游失败对外只暴露 `60001 AI 服务暂不可用`，不转发厂商原始报文与密钥信息。
+后端使用 OpenAI 兼容协议，真实供应商冻结为 DeepSeek，`mock` 仅用于离线开发。实际生产目标校验与未验证事项见 [ai.md](./ai.md)。
+错误响应仍由统一响应层生成；预算耗尽要求的冻结目标为 60007/HTTP 429/不可重试，但当前实现映射存在差异，标记为 `IMPLEMENTATION GAP — NOT FIXED`。其他错误的逐场景运行时映射未经本阶段验证。

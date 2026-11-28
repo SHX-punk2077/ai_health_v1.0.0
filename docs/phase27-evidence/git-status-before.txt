@@ -1,0 +1,237 @@
+ M .gitignore
+ M MEMORY.md
+ M README.md
+ M backend/Dockerfile
+ M backend/cmd/api/main.go
+ M backend/configs/config.yaml
+ M backend/internal/bootstrap/app.go
+ M backend/internal/config/config.go
+ M backend/internal/config/config_test.go
+ M backend/internal/dto/request/ai.go
+ M backend/internal/dto/request/sport.go
+ M backend/internal/dto/response/ai.go
+ M backend/internal/dto/response/sport.go
+ M backend/internal/handler/ai_handler.go
+ M backend/internal/handler/handlers.go
+ M backend/internal/handler/sport_handler.go
+ M backend/internal/model/entity/model_contract_test.go
+ M backend/internal/model/entity/model_test.go
+ M backend/internal/model/entity/schema_consistency_test.go
+ M backend/internal/model/entity/testdb_test.go
+ M backend/internal/pkg/errcode/errcode.go
+ M backend/internal/pkg/response/response.go
+ M backend/internal/repository/ai_repo.go
+ M backend/internal/repository/ai_repo_test.go
+ M backend/internal/repository/health_repo.go
+ M backend/internal/repository/repo_test.go
+ M backend/internal/repository/sport_repo.go
+ M backend/internal/router/authz_test.go
+ M backend/internal/router/health_http_test.go
+ M backend/internal/router/health_summary_http_test.go
+ M backend/internal/router/health_update_http_test.go
+ M backend/internal/router/health_validation_http_test.go
+ M backend/internal/router/router.go
+ M backend/internal/router/router_test.go
+ M backend/internal/router/v1_ai.go
+ M backend/internal/router/v1_sport.go
+ M backend/internal/seed/seed_db_test.go
+ M backend/internal/service/ai_service.go
+ M backend/internal/service/auth_service_test.go
+ M backend/internal/service/health_service.go
+ M backend/internal/service/sport_service.go
+ M deploy/.env.example
+ M deploy/docker-compose.yml
+ M deploy/nginx.conf
+ M docs/README.md
+ M docs/ai.md
+ M docs/api.md
+ M docs/architecture.md
+ M docs/database.md
+ M frontend/.dockerignore
+ M frontend/Dockerfile
+ M frontend/src/api/ai.ts
+ M frontend/src/api/health.ts
+ M frontend/src/layouts/DefaultLayout.vue
+ M frontend/src/router/index.ts
+ M frontend/src/types/api.ts
+ M frontend/src/utils/request.ts
+ M frontend/src/views/ai/ChatView.vue
+ M frontend/src/views/dashboard/DashboardView.vue
+ M frontend/src/views/health/ProfileView.vue
+?? AGENTS.md
+?? CODEX-AUTONOMOUS-DEVELOPMENT.md
+?? backend/.dockerignore
+?? backend/cmd/llmprobe/
+?? backend/cmd/s3c002verify/
+?? backend/cmd/s3c002verifyrun/
+?? backend/cmd/s3f002verify/
+?? backend/internal/ai/
+?? backend/internal/bootstrap/c4_bootstrap_positive_test.go
+?? backend/internal/bootstrap/callcounter_wiring_test.go
+?? backend/internal/config/production_guard_test.go
+?? backend/internal/config/production_load_guard_test.go
+?? backend/internal/config/rag_config_test.go
+?? backend/internal/config/testdata/
+?? backend/internal/dto/request/knowledge_index_internal.go
+?? backend/internal/dto/request/knowledge_internal.go
+?? backend/internal/dto/request/knowledge_retrieval_internal.go
+?? backend/internal/dto/response/knowledge_index_internal.go
+?? backend/internal/dto/response/knowledge_internal.go
+?? backend/internal/handler/knowledge_index_internal_handler.go
+?? backend/internal/handler/knowledge_internal_handler.go
+?? backend/internal/handler/knowledge_retrieval_internal_handler.go
+?? backend/internal/middleware/body_limit.go
+?? backend/internal/middleware/internal_auth.go
+?? backend/internal/model/entity/knowledge_chunk.go
+?? backend/internal/model/entity/knowledge_document.go
+?? backend/internal/model/entity/knowledge_index_version.go
+?? backend/internal/model/entity/knowledge_migration_test.go
+?? backend/internal/model/entity/sport_migration_test.go
+?? backend/internal/model/entity/sport_recommendation.go
+?? backend/internal/model/entity/sport_recommendation_draft.go
+?? backend/internal/model/entity/sport_user_config.go
+?? backend/internal/rag/
+?? backend/internal/repository/knowledge_repo.go
+?? backend/internal/repository/knowledge_repo_test.go
+?? backend/internal/router/ai_http_test.go
+?? backend/internal/router/knowledge_internal_http_test.go
+?? backend/internal/router/knowledge_retrieval_http_test.go
+?? backend/internal/router/sport_advice_http_test.go
+?? backend/internal/router/sport_http_test.go
+?? backend/internal/router/v1_internal.go
+?? backend/internal/service/ai_agent_service.go
+?? backend/internal/service/ai_agent_service_test.go
+?? backend/internal/service/ai_safety.go
+?? backend/internal/service/ai_safety_internal_test.go
+?? backend/internal/service/ai_service_chat_test.go
+?? backend/internal/service/ai_service_generate_test.go
+?? backend/internal/service/ai_service_test.go
+?? backend/internal/service/health_context.go
+?? backend/internal/service/knowledge_import_service.go
+?? backend/internal/service/knowledge_import_service_test.go
+?? backend/internal/service/knowledge_index_service.go
+?? backend/internal/service/knowledge_index_service_test.go
+?? backend/internal/service/knowledge_retrieval_service.go
+?? backend/internal/service/knowledge_retrieval_service_test.go
+?? backend/internal/service/sport_advice.go
+?? backend/internal/service/sport_advice_consent_test.go
+?? backend/internal/service/sport_advice_draft_test.go
+?? backend/internal/service/sport_advice_internal_test.go
+?? backend/internal/service/sport_advice_service_test.go
+?? backend/internal/service/sport_risk.go
+?? backend/internal/service/sport_risk_service_test.go
+?? backend/internal/service/sport_service_test.go
+?? backend/internal/service/test_dsn_guard_test.go
+?? backend/migrations/000004_sport_recommendation.down.sql
+?? backend/migrations/000004_sport_recommendation.up.sql
+?? backend/migrations/000005_knowledge_base.down.sql
+?? backend/migrations/000005_knowledge_base.up.sql
+?? backend/migrations/000006_sport_recommendation_draft.down.sql
+?? backend/migrations/000006_sport_recommendation_draft.up.sql
+?? docs/AI-CODE-MAP.md
+?? docs/DSH-CONTEXT-READING-PROTOCOL.md
+?? docs/S3-F-002-F001-2-R1-execution-report.md
+?? docs/S3-F-002-autonomous-acceptance-report.md
+?? docs/business-function-inventory-2026-11-26.md
+?? docs/phase10-documentation-factual-alignment-report-2026-11-26.md
+?? docs/phase11-github-open-source-architecture-assessment-report-2026-11-26.md
+?? docs/phase12-health-profile-frontend-completion-report-2026-11-26.md
+?? docs/phase13-env-prep-r1-report-2026-11-27.md
+?? docs/phase13-env-prep-r2-report-2026-11-27.md
+?? docs/phase13-env-prep-r3-report-2026-11-27.md
+?? docs/phase13-env-prep-r4-report-2026-11-27.md
+?? docs/phase13-env-prep-r5-report-2026-11-27.md
+?? docs/phase13-env-prep-report-2026-11-27.md
+?? docs/phase13-env-unblock-u1-report-2026-11-27.md
+?? docs/phase13-env-unblock-u2-report-2026-11-27.md
+?? docs/phase13-environment-isolation-plan-report-2026-11-27.md
+?? docs/phase13-isolation-prep-report-2026-11-27.md
+?? docs/phase13-isolation-remediation-report-2026-11-27.md
+?? docs/phase13-precheck-health-profile-runtime-report-2026-11-27.md
+?? docs/phase13-r1-redis-isolation-precheck-report-2026-11-27.md
+?? docs/phase13-r1-redis-network-remediation-report-2026-11-27.md
+?? docs/phase13-tooling-playwright-docker-report-2026-11-27.md
+?? docs/phase13-tooling-r1-playwright-runtime-report-2026-11-27.md
+?? docs/phase14-sport-direct-consent-gap-report-2026-11-27.md
+?? docs/phase15-rag-quality-audit-report-2026-11-27.md
+?? docs/phase16-rag-evidence-relevance-gate-report-2026-11-27.md
+?? docs/phase17-legacy-code-inventory-report-2026-11-27.md
+?? docs/phase18-ai-code-map-report-2026-11-27.md
+?? docs/phase18-r1-ai-code-map-correction-report-2026-11-27.md
+?? docs/phase18-r1-ai-code-map-fact-calibration-report-2026-11-27.md
+?? docs/phase19-dsh-context-reading-protocol-report-2026-11-27.md
+?? docs/phase20-final-docker-delivery-acceptance-report-2026-11-27.md
+?? docs/phase21-docker-delivery-blocker-remediation-report-2026-11-27.md
+?? docs/phase22-rag-docker-image-build-report-2026-11-27.md
+?? docs/phase23-rag-build-environment-and-index-compatibility-report-2026-11-27.md
+?? docs/phase24-rag-docker-image-build-report-2026-11-27.md
+?? docs/phase25-r1-rag-docker-image-build-report-2026-11-27.md
+?? docs/phase25-rag-docker-image-build-report-2026-11-27.md
+?? docs/phase26-r1-rag-clean-image-build-report-2026-11-27.md
+?? docs/phase26-rag-image-hygiene-security-report-2026-11-27.md
+?? docs/phase27-evidence/
+?? docs/phase28-hybrid-index-compatibility-report-2026-11-27.md
+?? docs/phase29-rag-runtime-acceptance-report-2026-11-27.md
+?? docs/phase30-docker-fullstack-integration-acceptance-report-2026-11-27.md
+?? docs/phase5-final-acceptance.md
+?? docs/phase5-final-fix-report.md
+?? docs/phase5-sport-draft-closure-report-2026-11-26.md
+?? docs/phase6-step0-rag-architecture-review.md
+?? docs/phase6-step2-report.md
+?? docs/phase6-step3a-report.md
+?? docs/phase6-step3b-closeout-report.md
+?? docs/phase6-step3b-report.md
+?? docs/phase6-step3c-report.md
+?? docs/phase6-step4-archive-report.md
+?? docs/phase6-step4-fixes-report.md
+?? docs/phase6-step4-report.md
+?? docs/phase6-step5-preflight-review.md
+?? docs/phase6-step5-s0-report.md
+?? docs/phase6-step5-s1-report.md
+?? docs/phase6-step5-s1s2-archive-report.md
+?? docs/phase6-step5-s2-report.md
+?? docs/phase6-step5-s3-plan.md
+?? docs/phase6-step5-s3-preflight-review.md
+?? docs/phase6-step5-s3a-r6-report.md
+?? docs/phase6-step5-s3a-report.md
+?? docs/phase6-step5-s3a2-d1-design.md
+?? docs/phase6-step5-s3a2-d1-impl-checklist.md
+?? docs/phase6-step5-s3a2-d1-report.md
+?? docs/phase6-step5-s3a2-task.md
+?? docs/phase6-step5-s3b-budget-audit.md
+?? docs/phase6-step5-s3b-final-preflight.md
+?? docs/phase6-step5-s3b-implementation-report.md
+?? docs/phase6-step5-s3b-preflight-review.md
+?? docs/phase6-step5-s3b-thinking-fix-report.md
+?? docs/phase6-step5-s3b-token-gate-fix-report.md
+?? docs/phase6-step5-s3b-tokenizer-audit.md
+?? docs/phase6-step5-s3b3-final-preflight-report.md
+?? docs/phase6-step5-s3c-001-audit-addendum.md
+?? docs/phase6-step5-s3c-001-execution-report.md
+?? docs/phase6-step5-s3c-002-acceptance-report.md
+?? docs/phase6-step5-s3c-002-d-001-execution-report.md
+?? docs/phase6-step5-s3c-002-offline-verification-report.md
+?? docs/phase6-step5-s3d-001-preflight-review.md
+?? docs/phase6-step5-s3d-101-design.md
+?? docs/phase6-step5-s3d-101-gate2-execution-report.md
+?? docs/phase6-step5-s3d-101-task.md
+?? docs/phase8-integration-docker-acceptance-2026-11-26.md
+?? docs/phase8-unblock-report-2026-11-26.md
+?? docs/phase8a-linux-build-environment-report-2026-11-26.md
+?? docs/phase8b-docker-linux-environment-report-2026-11-26.md
+?? docs/phase8c-official-go-linux-image-validation-report-2026-11-26.md
+?? docs/phase8d-official-go-image-validation-report-2026-11-26.md
+?? docs/phase8e-linux-backend-build-offline-test-report-2026-11-26.md
+?? docs/phase8e-r1-docker-execution-channel-diagnosis-report-2026-11-26.md
+?? docs/phase9-project-business-gaps-and-graduation-delivery-audit-report-2026-11-26.md
+?? frontend/nginx.conf
+?? frontend/scripts/
+?? frontend/src/api/sport.ts
+?? frontend/src/components/sport/
+?? frontend/src/types/sport.ts
+?? frontend/src/utils/health.ts
+?? frontend/src/utils/request-error.ts
+?? frontend/src/utils/sport.ts
+?? frontend/src/views/sport/
+?? go_newcache/
+?? rag/

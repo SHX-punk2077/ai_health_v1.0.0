@@ -1,0 +1,41 @@
+{
+  "steps": [
+    {
+      "viewport": "1440x900"
+    },
+    {
+      "goto": "/sport/advice",
+      "result": "/sport/advice"
+    }
+  ],
+  "consoleErrors": [],
+  "exceptions": [],
+  "failedRequests": [],
+  "checks": {
+    "hintSvg": {
+      "rect": {
+        "x": 305,
+        "y": 608.625,
+        "width": 695.328125,
+        "height": 695.328125,
+        "top": 608.625,
+        "right": 1000.328125,
+        "bottom": 1303.953125,
+        "left": 305
+      },
+      "cssWidth": "695.328px",
+      "cssHeight": "695.328px",
+      "font": "14px",
+      "attrW": null,
+      "attrH": null,
+      "style": null,
+      "parentCls": "symptom-picker__hint",
+      "rules": [
+        ".symptom-picker__hint-icon[data-v-72928189] { flex: 0 0 auto; margin-top: 2px; font-size: 14px; color: var(--neutral-400); }"
+      ],
+      "scopeAttr": [
+        "data-v-72928189"
+      ]
+    }
+  }
+}

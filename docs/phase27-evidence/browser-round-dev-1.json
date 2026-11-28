@@ -1,0 +1,266 @@
+{
+  "steps": [
+    {
+      "viewport": "1440x900"
+    },
+    {
+      "error": "eval failed: {\"exceptionId\":1,\"text\":\"Uncaught\",\"lineNumber\":0,\"columnNumber\":9,\"scriptId\":\"3\",\"stackTrace\":{\"callFrames\":[{\"functionName\":\"\",\"scriptId\":\"3\",\"url\":\"\",\"lineNumber\":0,\"columnNumber\":70}]},\"exception\":{\"type\":\"object\",\"subtype\":\"error\",\"className\":\"DOMException\",\"description\":\"SecurityError: Failed to read the 'localStorage' property from 'Window': Access is denied for this document.\\n    at <anonymous>:1:71\",\"objectId\":\"5035058648120935544.1.2\",\"preview\":{\"type\":\"object\",\"subtype\":\"error\",\"description\":\"SecurityError: Failed to read the 'localStorage' property from 'Window': Access is denied for this document.\\n    at <anonymous>:1:71\",\"overflow\":false,\"properties\":[{\"name\":\"stack\",\"type\":\"string\",\"value\":\"SecurityError: Failed to read the 'localStorage' p…denied for this document.\\n    at <anonymous>:1:71\"},{\"name\":\"code\",\"type\":\"number\",\"value\":\"18\"},{\"name\":\"name\",\"type\":\"string\",\"value\":\"SecurityError\"},{\"name\":\"message\",\"type\":\"string\",\"value\":\"Failed to read the 'localStorage' property from 'Window': Access is denied for this document.\"}]}}}",
+      "step": {
+        "op": "clearStorage"
+      }
+    },
+    {
+      "login": "demo_user_a",
+      "result": "/dashboard"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\30-dev-dashboard-desktop.png",
+      "meta": {
+        "w": 1440,
+        "h": 900,
+        "sw": 1440,
+        "sh": 900,
+        "title": "健康总览",
+        "url": "/dashboard"
+      }
+    },
+    {
+      "eval": "dashboard-btn",
+      "value": 0
+    },
+    {
+      "goto": "/health/profile",
+      "result": "/health/profile"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\31-dev-health-profile-desktop.png",
+      "meta": {
+        "w": 1440,
+        "h": 900,
+        "sw": 1440,
+        "sh": 900,
+        "title": "健康档案",
+        "url": "/health/profile"
+      }
+    },
+    {
+      "goto": "/health/profile?tab=records",
+      "result": "/health/profile?tab=records"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\32-dev-health-records-desktop.png",
+      "meta": {
+        "w": 1440,
+        "h": 900,
+        "sw": 1440,
+        "sh": 900,
+        "title": "健康档案",
+        "url": "/health/profile?tab=records"
+      }
+    },
+    {
+      "goto": "/ai/chat",
+      "result": "/ai/chat"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\33-dev-ai-welcome-desktop.png",
+      "meta": {
+        "w": 1440,
+        "h": 900,
+        "sw": 1440,
+        "sh": 900,
+        "title": "AI 健康助手",
+        "url": "/ai/chat"
+      }
+    },
+    {
+      "error": "eval failed: {\"exceptionId\":2,\"text\":\"Uncaught\",\"lineNumber\":0,\"columnNumber\":112,\"scriptId\":\"136\",\"exception\":{\"type\":\"object\",\"subtype\":\"error\",\"className\":\"SyntaxError\",\"description\":\"SyntaxError: Illegal return statement\",\"objectId\":\"5035058648120935544.5.2\"}}",
+      "step": {
+        "op": "eval",
+        "label": "click-knowledge-suggestion",
+        "js": "var c=document.querySelectorAll('.suggestion-card');if(c.length<1)throw new Error('no suggestion');c[0].click();return c.length;"
+      }
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\34-dev-ai-knowledge-answer-desktop.png",
+      "meta": {
+        "w": 1440,
+        "h": 900,
+        "sw": 1440,
+        "sh": 900,
+        "title": "AI 健康助手",
+        "url": "/ai/chat"
+      }
+    },
+    {
+      "error": "eval failed: {\"exceptionId\":3,\"text\":\"Uncaught\",\"lineNumber\":0,\"columnNumber\":121,\"scriptId\":\"138\",\"exception\":{\"type\":\"object\",\"subtype\":\"error\",\"className\":\"SyntaxError\",\"description\":\"SyntaxError: Illegal return statement\",\"objectId\":\"5035058648120935544.5.4\"}}",
+      "step": {
+        "op": "eval",
+        "label": "click-personal-suggestion",
+        "js": "var c=document.querySelectorAll('.suggestion-card');if(c.length<2)throw new Error('no personal suggestion');c[1].click();return c.length;"
+      }
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\35-dev-ai-consent-desktop.png",
+      "meta": {
+        "w": 1440,
+        "h": 900,
+        "sw": 1440,
+        "sh": 900,
+        "title": "AI 健康助手",
+        "url": "/ai/chat"
+      }
+    },
+    {
+      "error": "eval failed: {\"exceptionId\":4,\"text\":\"Uncaught\",\"lineNumber\":0,\"columnNumber\":173,\"scriptId\":\"140\",\"exception\":{\"type\":\"object\",\"subtype\":\"error\",\"className\":\"SyntaxError\",\"description\":\"SyntaxError: Illegal return statement\",\"objectId\":\"5035058648120935544.5.6\"}}",
+      "step": {
+        "op": "eval",
+        "label": "click-approve-consent",
+        "js": "var b=Array.from(document.querySelectorAll('button')).find(function(x){return (x.textContent||'').indexOf('同意本次使用')>=0;});if(!b)throw new Error('approve missing');b.click();return true;"
+      }
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\36-dev-ai-personal-answer-desktop.png",
+      "meta": {
+        "w": 1440,
+        "h": 900,
+        "sw": 1440,
+        "sh": 900,
+        "title": "AI 健康助手",
+        "url": "/ai/chat"
+      }
+    },
+    {
+      "error": "eval failed: {\"exceptionId\":5,\"text\":\"Uncaught\",\"lineNumber\":0,\"columnNumber\":359,\"scriptId\":\"142\",\"exception\":{\"type\":\"object\",\"subtype\":\"error\",\"className\":\"SyntaxError\",\"description\":\"SyntaxError: Illegal return statement\",\"objectId\":\"5035058648120935544.5.8\"}}",
+      "step": {
+        "op": "eval",
+        "label": "ask-personal-2",
+        "js": "var ta=document.querySelector('.composer textarea');if(!ta)throw new Error('no textarea');var set=function(node,v){var proto=Object.getPrototypeOf(node);var d=Object.getOwnPropertyDescriptor(proto,'value');d.set.call(node,v);node.dispatchEvent(new Event('input',{bubbles:true}));node.dispatchEvent(new Event('change',{bubbles:true}));};set(ta,'我最近的体重有什么变化？');return ta.value;"
+      }
+    },
+    {
+      "error": "eval failed: {\"exceptionId\":6,\"text\":\"Uncaught\",\"lineNumber\":0,\"columnNumber\":176,\"scriptId\":\"143\",\"exception\":{\"type\":\"object\",\"subtype\":\"error\",\"className\":\"SyntaxError\",\"description\":\"SyntaxError: Illegal return statement\",\"objectId\":\"5035058648120935544.5.10\"}}",
+      "step": {
+        "op": "eval",
+        "label": "submit-personal-2",
+        "js": "var b=Array.from(document.querySelectorAll('.composer button')).find(function(x){return (x.textContent||'').indexOf('发送')>=0;});if(!b)throw new Error('send missing');b.click();return true;"
+      }
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\37-dev-ai-consent-2-desktop.png",
+      "meta": {
+        "w": 1440,
+        "h": 900,
+        "sw": 1440,
+        "sh": 900,
+        "title": "AI 健康助手",
+        "url": "/ai/chat"
+      }
+    },
+    {
+      "error": "eval failed: {\"exceptionId\":7,\"text\":\"Uncaught\",\"lineNumber\":0,\"columnNumber\":171,\"scriptId\":\"144\",\"exception\":{\"type\":\"object\",\"subtype\":\"error\",\"className\":\"SyntaxError\",\"description\":\"SyntaxError: Illegal return statement\",\"objectId\":\"5035058648120935544.5.12\"}}",
+      "step": {
+        "op": "eval",
+        "label": "click-refuse-consent",
+        "js": "var b=Array.from(document.querySelectorAll('button')).find(function(x){return (x.textContent||'').indexOf('拒绝并继续')>=0;});if(!b)throw new Error('refuse missing');b.click();return true;"
+      }
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\38-dev-ai-refused-desktop.png",
+      "meta": {
+        "w": 1440,
+        "h": 900,
+        "sw": 1440,
+        "sh": 900,
+        "title": "AI 健康助手",
+        "url": "/ai/chat"
+      }
+    },
+    {
+      "goto": "/settings",
+      "result": "/settings"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\39-dev-settings-desktop.png",
+      "meta": {
+        "w": 1440,
+        "h": 900,
+        "sw": 1440,
+        "sh": 900,
+        "title": "个人设置",
+        "url": "/settings"
+      }
+    },
+    {
+      "goto": "/this-page-does-not-exist",
+      "result": "/this-page-does-not-exist"
+    },
+    {
+      "shot": "D:\\GoLand_workspace\\Projects\\ai_health\\docs\\phase27-evidence\\shots\\40-dev-404-desktop.png",
+      "meta": {
+        "w": 1440,
+        "h": 900,
+        "sw": 1440,
+        "sh": 900,
+        "title": "404",
+        "url": "/this-page-does-not-exist"
+      }
+    }
+  ],
+  "consoleErrors": [],
+  "exceptions": [],
+  "failedRequests": [],
+  "checks": {
+    "dashboard": {
+      "statCards": 7,
+      "blankCards": 0,
+      "bigSvgs": 1,
+      "overflow": false,
+      "title": "健康总览",
+      "hasGreeting": true
+    },
+    "profile": {
+      "overflow": false,
+      "statCards": 7,
+      "hasPrivacy": true,
+      "hasProfileInfo": true,
+      "hasTrend": true
+    },
+    "records": {
+      "overflow": false,
+      "rows": 10,
+      "hasTable": 1,
+      "totalText": "共 92 条"
+    },
+    "aiKnowledge": {
+      "messages": 0,
+      "hasNoEvidence": false,
+      "hasNoCitation": false,
+      "hasRetrieval": false,
+      "hasMockNote": false,
+      "overflow": false
+    },
+    "aiConsent": {
+      "hasPanel": false,
+      "categories": 0,
+      "hasApprove": false,
+      "hasRefuse": false,
+      "composerDisabled": false
+    },
+    "aiPersonal": {
+      "hasDataUsed": false,
+      "messages": 0,
+      "overflow": false
+    },
+    "aiRefused": {
+      "hasRefused": false,
+      "hasNotRead": false,
+      "overflow": false
+    },
+    "notFound": {
+      "has404": true,
+      "hasBack": true,
+      "overflow": false
+    }
+  }
+}
