@@ -21,12 +21,14 @@ redis:
   pool_size: 20
 
 jwt:
-  secret: ""             # 必填，>=32 字节，生产用 AIH_JWT_SECRET 注入
+  secret: ""
   issuer: "ai-health"
   access_ttl: 2h
   refresh_ttl: 168h
 
 ai:
+  # 是否对外提供 AI 问答（/api/v1/ai/*）。显式写 false 可整体停用，AIH_AI_ENABLED 可覆盖。
+  enabled: true
   # 国内大模型优先（均为 OpenAI 兼容的 /chat/completions 协议）：
   #   deepseek → https://api.deepseek.com/v1                        deepseek-chat
   #   qwen     → https://dashscope.aliyuncs.com/compatible-mode/v1  qwen-plus
@@ -35,12 +37,31 @@ ai:
   # 备用 openai；mock 为离线开发（不调外部接口，开箱可跑）
   provider: "mock"
   base_url: ""           # 留空按 provider 预置端点，一般无需手填
-  api_key: ""            # 用 AIH_AI_API_KEY 注入，切勿提交到仓库
+  api_key: ""
+  api_key_env: "AIH_AI_API_KEY"   # api_key 为空时按此变量名读取；兼容回退 AIH_LLM_API_KEY（会打弃用告警）
   model: ""              # 留空按 provider 预置模型
-  timeout: 60s
-  max_tokens: 1024
-  temperature: 0.3
+  timeout: 30s
+  max_tokens: 1200
+  temperature: 0.3          # 不写时默认 0.3（0 是合法值，默认值由读取层提供）
   history_limit: 10
+  max_message_chars: 1000   # 单条提问字符上限
+  retrieval_top_k: 5        # 送入 Prompt 的知识片段条数
+  max_context_chars: 4000   # 知识上下文总字符预算
+  max_chunk_chars: 800      # 单个知识片段字符上限
+  max_retries: 1            # 结构化输出解析失败后的重试次数（0~2），不写时默认 1
+
+rag:
+  # Python RAG Sidecar（检索 + 可选 Cross-Encoder 重排序）。留空 internal_token 时沿用 AIH_INTERNAL_TOKEN，
+  # 禁止把真实令牌写进仓库。Sidecar 不可用时检索自动降级为纯 RRF，不影响服务启动。
+  base_url: "http://127.0.0.1:18082"
+  internal_token: ""
+  timeout: 10s
+  # Step 4 默认关闭重排序：CPU 上约 1.1s/请求，问答默认走 FAISS+BM25+RRF。
+  rerank_enabled: false
+  rerank_max_candidates: 20
+  rerank_top_k: 5
+  rerank_max_top_k: 10
+  max_query_chars: 500
 
 cors:
   allow_origins:

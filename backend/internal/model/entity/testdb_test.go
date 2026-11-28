@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -40,8 +42,14 @@ var testTables = []string{
 	"sport_type",
 	"sport_info",
 	"sport_disease_detail",
+	"sport_user_config",
+	"sport_recommendation",
+	"sport_recommendation_draft",
 	"ai_conversation",
 	"ai_message",
+	"knowledge_document",
+	"knowledge_chunk",
+	"knowledge_index_version",
 }
 
 func openTestDB(t *testing.T) *gorm.DB {
@@ -113,17 +121,34 @@ func resetSchema(db *gorm.DB) error {
 		}
 	}
 
-	raw, err := os.ReadFile("../../../migrations/000001_init.up.sql")
+	entries, err := os.ReadDir("../../../migrations")
 	if err != nil {
 		return err
 	}
-	for _, stmt := range strings.Split(string(raw), ";") {
-		stmt = strings.TrimSpace(stmt)
-		if stmt == "" {
+	var files []string
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".up.sql") {
 			continue
 		}
-		if _, err := conn.ExecContext(ctx, stmt); err != nil {
-			return fmt.Errorf("执行迁移失败: %v; SQL: %.200s", err, stmt)
+		files = append(files, entry.Name())
+	}
+	sort.Strings(files)
+	if len(files) == 0 {
+		return fmt.Errorf("migrations 目录没有 up.sql")
+	}
+	for _, name := range files {
+		raw, err := os.ReadFile(filepath.Join("../../../migrations", name))
+		if err != nil {
+			return err
+		}
+		for _, stmt := range strings.Split(string(raw), ";") {
+			stmt = strings.TrimSpace(stmt)
+			if stmt == "" {
+				continue
+			}
+			if _, err := conn.ExecContext(ctx, stmt); err != nil {
+				return fmt.Errorf("执行迁移 %s 失败: %v; SQL: %.200s", name, err, stmt)
+			}
 		}
 	}
 	return nil

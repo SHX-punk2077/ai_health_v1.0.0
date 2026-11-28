@@ -1,0 +1,34 @@
+# Backend Docker build context: source and dependency descriptors only.
+# This file affects the build context only; it does not delete or move files.
+
+# Local caches, build products and old binaries
+.tmp/
+.gobuild/
+bin/
+dist/
+*.exe
+*.test
+*.out
+coverage.*
+*.log
+
+# Local environment / credentials / certificates
+.env
+.env.*
+configs/*.local.yaml
+**/local-credentials.md
+*.pem
+*.key
+*.p12
+*.pfx
+
+# VCS and editor state
+.git/
+.gitignore
+.idea/
+.vscode/
+
+# Not required by the API build
+docs/
+migrations/
+**/*_test.go

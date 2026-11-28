@@ -24,7 +24,7 @@ var (
 	dbErr  error
 )
 
-// allTables 清库顺序无关（清空前关闭外键检查），覆盖本包用到的 12 张表。
+// allTables 清库顺序无关（清空前关闭外键检查），覆盖本包用到的 18 张表。
 var allTables = []string{
 	"sys_user",
 	"sys_user_role",
@@ -37,8 +37,13 @@ var allTables = []string{
 	"sport_type",
 	"sport_info",
 	"sport_disease_detail",
+	"sport_user_config",
+	"sport_recommendation",
 	"ai_conversation",
 	"ai_message",
+	"knowledge_chunk",
+	"knowledge_document",
+	"knowledge_index_version",
 }
 
 func openTestDB(t *testing.T) *gorm.DB {

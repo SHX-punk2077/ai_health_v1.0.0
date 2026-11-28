@@ -39,6 +39,7 @@ var (
 var svcTables = []string{
 	"sys_user", "sys_user_role", "sys_role", "sys_role_menu", "sys_menu",
 	"health_profile", "health_record", "sport_type", "sport_info", "sport_disease_detail",
+	"sport_user_config", "sport_recommendation",
 	"ai_conversation", "ai_message",
 }
 
@@ -49,6 +50,10 @@ func openSvcDB(t *testing.T) *gorm.DB {
 		t.Skip("未设置 AIH_TEST_MYSQL_DSN，跳过 service 集成测试")
 	}
 	svcOnce.Do(func() {
+		if err := validateDisposableTestDSN(dsn); err != nil {
+			svcErr = fmt.Errorf("测试库 DSN 未通过安全护栏: %w", err)
+			return
+		}
 		cfg, err := driver.ParseDSN(dsn)
 		if err != nil {
 			svcErr = err

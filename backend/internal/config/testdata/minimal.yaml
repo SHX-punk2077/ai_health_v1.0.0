@@ -1,0 +1,10 @@
+# S1 测试夹具：只保留启动必需项，AI 段刻意不写 temperature / max_retries，
+# 用于验证默认值来自配置读取层（viper.SetDefault）而不是 ApplyDefaults 的零值补齐。
+server:
+  addr: "127.0.0.1:0"
+mysql:
+  dsn: "root:root@tcp(127.0.0.1:3306)/ai_health"
+jwt:
+  secret: "0123456789abcdef0123456789abcdef"
+ai:
+  provider: "mock"

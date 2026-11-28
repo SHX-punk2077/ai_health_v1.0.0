@@ -91,6 +91,19 @@ func (r *HealthRepo) GetProfile(ctx context.Context, uid uint64) (*entity.Health
 	return &p, nil
 }
 
+// GetSportRiskProfile 只投影运动风险实际需要的档案身高和体重。
+func (r *HealthRepo) GetSportRiskProfile(ctx context.Context, uid uint64) (*entity.HealthProfile, error) {
+	if uid == 0 {
+		return nil, fmt.Errorf("repository: 运动风险档案缺少 user_id")
+	}
+	var p entity.HealthProfile
+	err := r.db.WithContext(ctx).Select("id", "user_id", "height_cm", "weight_kg").Where("user_id = ?", uid).Limit(1).Find(&p).Error
+	if err != nil || p.ID == 0 {
+		return nil, err
+	}
+	return &p, nil
+}
+
 // LockProfile 在事务内对当前用户档案加行锁（SELECT ... FOR UPDATE）。
 // 未建档返回 (nil, nil)；所有条件都包含 user_id，不能锁定他人档案。
 func (r *HealthRepo) LockProfile(ctx context.Context, uid uint64) (*entity.HealthProfile, error) {
@@ -154,6 +167,24 @@ func (r *HealthRepo) ListRecords(ctx context.Context, uid uint64, f RecordFilter
 	var list []entity.HealthRecord
 	err := q.Order("measured_at DESC, id DESC").Offset(offset).Limit(limit).Find(&list).Error
 	return list, total, err
+}
+
+// ListSportRiskRecords 只投影运动风险规则使用的测量列，不加载备注、生活习惯或其他健康字段。
+func (r *HealthRepo) ListSportRiskRecords(ctx context.Context, uid uint64, start, end time.Time, limit int) ([]entity.HealthRecord, error) {
+	if uid == 0 {
+		return nil, fmt.Errorf("repository: 运动风险记录缺少 user_id")
+	}
+	if limit < 1 || limit > 500 {
+		return nil, fmt.Errorf("repository: 运动风险记录 limit 不合法")
+	}
+	var list []entity.HealthRecord
+	err := r.db.WithContext(ctx).
+		Select("id", "user_id", "height_cm", "weight_kg", "blood_sugar_mmol", "systolic_pressure", "diastolic_pressure", "heart_rate", "sleep_duration_hours", "measured_at").
+		Where("user_id = ? AND measured_at >= ? AND measured_at < ?", uid, start, end).
+		Order("measured_at DESC, id DESC").
+		Limit(limit).
+		Find(&list).Error
+	return list, err
 }
 
 // GetRecord 带 user_id 条件，防止越权读取他人记录。
@@ -255,6 +286,7 @@ type LatestMetricRow struct {
 	Metric     string
 	Value      string
 	MeasuredAt time.Time
+	RecordID   uint64
 }
 
 // LatestMetrics 为每个指标各取 measured_at DESC, id DESC 的第一条非 NULL 值。
@@ -291,6 +323,36 @@ func (r *HealthRepo) LatestMetrics(ctx context.Context, uid uint64, metrics []st
 			)
 			args = append(args, rg.Min, rg.Max)
 		}
+	}
+	var rows []LatestMetricRow
+	err := r.db.WithContext(ctx).Raw(strings.Join(parts, " UNION ALL "), args...).Scan(&rows).Error
+	return rows, err
+}
+
+// LatestContextMetrics 只读取固定指标白名单中最近 90 天的最新有效值，并保留来源记录 ID。
+// metrics 由 service 层固定白名单筛选，不直接来自 HTTP 参数。
+func (r *HealthRepo) LatestContextMetrics(ctx context.Context, uid uint64, metrics []string, since, until time.Time, ranges map[string]MetricRange) ([]LatestMetricRow, error) {
+	if uid == 0 {
+		return nil, fmt.Errorf("repository: 健康上下文缺少 user_id")
+	}
+	if len(metrics) == 0 {
+		return nil, nil
+	}
+	parts := make([]string, 0, len(metrics))
+	args := make([]any, 0, len(metrics)*5)
+	for _, metric := range metrics {
+		col, ok := healthMetricColumns[metric]
+		if !ok {
+			return nil, fmt.Errorf("repository: 不支持的健康指标 %q", metric)
+		}
+		query := fmt.Sprintf("(SELECT '%s' AS metric, CAST(%s AS CHAR) AS value, measured_at, id AS record_id FROM health_record WHERE user_id = ? AND measured_at >= ? AND measured_at <= ? AND %s IS NOT NULL", metric, col, col)
+		args = append(args, uid, since, until)
+		if rg, ok := ranges[metric]; ok {
+			query += fmt.Sprintf(" AND %s >= ? AND %s <= ?", col, col)
+			args = append(args, rg.Min, rg.Max)
+		}
+		query += " ORDER BY measured_at DESC, id DESC LIMIT 1)"
+		parts = append(parts, query)
 	}
 	var rows []LatestMetricRow
 	err := r.db.WithContext(ctx).Raw(strings.Join(parts, " UNION ALL "), args...).Scan(&rows).Error

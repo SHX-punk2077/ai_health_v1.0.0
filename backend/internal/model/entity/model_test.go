@@ -97,6 +97,44 @@ func TestModelCreateAndQuery(t *testing.T) {
 	}
 	mustCreate(t, db, disease)
 
+	cfg := &entity.SportUserConfig{
+		UserID:           user.ID,
+		Goal:             entity.SportGoalGeneralHealth,
+		Experience:       entity.SportExperienceBeginner,
+		WeeklyTarget:     3,
+		SessionMinutes:   30,
+		PreferredTypeIDs: []uint64{sportType.ID},
+		Limitations:      ptr("膝部不适时降低强度"),
+	}
+	mustCreate(t, db, cfg)
+	dupCfg := &entity.SportUserConfig{
+		UserID:         user.ID,
+		Goal:           entity.SportGoalLoseWeight,
+		Experience:     entity.SportExperienceNone,
+		WeeklyTarget:   1,
+		SessionMinutes: 10,
+	}
+	if err := db.Create(dupCfg).Error; mysqlErrCode(err) != 1062 {
+		t.Fatalf("重复运动配置错误码 = %d, want 1062 (err=%v)", mysqlErrCode(err), err)
+	}
+
+	generatedAt := time.Date(2026, 11, 21, 9, 0, 0, 0, time.UTC)
+	recommendation := &entity.SportRecommendation{
+		UserID:               user.ID,
+		ConfigID:             &cfg.ID,
+		Goal:                 cfg.Goal,
+		Experience:           cfg.Experience,
+		WeeklyTarget:         cfg.WeeklyTarget,
+		SessionMinutes:       cfg.SessionMinutes,
+		RiskLevel:            1,
+		SeekMedicalAttention: false,
+		Summary:              "低风险，可进行中等强度运动",
+		Plan:                 json.RawMessage(`[]`),
+		RuleVersion:          "v1",
+		GeneratedAt:          generatedAt,
+	}
+	mustCreate(t, db, recommendation)
+
 	conv := createConversation(t, db, user.ID)
 	msg := &entity.AIMessage{
 		ConversationID: conv.ID,
@@ -122,6 +160,8 @@ func TestModelCreateAndQuery(t *testing.T) {
 		{"sport_type", &entity.SportType{}},
 		{"sport_info", &entity.SportInfo{}},
 		{"sport_disease_detail", &entity.SportDiseaseDetail{}},
+		{"sport_user_config", &entity.SportUserConfig{}},
+		{"sport_recommendation", &entity.SportRecommendation{}},
 		{"ai_conversation", &entity.AIConversation{}},
 		{"ai_message", &entity.AIMessage{}},
 	}

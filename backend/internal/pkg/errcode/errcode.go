@@ -3,6 +3,7 @@ package errcode
 import (
 	"errors"
 	"fmt"
+	"net/http"
 )
 
 // Error 业务错误：Code 给前端判分支，Msg 给用户看，Detail 只进日志。
@@ -10,6 +11,10 @@ type Error struct {
 	Code   int    `json:"code"`
 	Msg    string `json:"message"`
 	Detail string `json:"-"`
+	// HTTPStatus 非 0 时覆盖「业务码 → HTTP 状态码」的默认映射。
+	// 仅用于必须让调用方按 HTTP 状态判别的接口（如 RAG Sidecar 的 503/504 语义），
+	// 其余业务错误仍保持既有约定（HTTP 200 + body.code）。
+	HTTPStatus int `json:"-"`
 }
 
 func (e *Error) Error() string {
@@ -33,6 +38,13 @@ func (e *Error) WithMsg(msg string) *Error {
 	return &cp
 }
 
+// WithHTTPStatus 返回副本并指定 HTTP 状态码，错误码与文案保持不变。
+func (e *Error) WithHTTPStatus(status int) *Error {
+	cp := *e
+	cp.HTTPStatus = status
+	return &cp
+}
+
 // Is 便于 errors.Is 判定。
 func (e *Error) Is(target error) bool {
 	var t *Error
@@ -42,7 +54,7 @@ func (e *Error) Is(target error) bool {
 	return false
 }
 
-// 错误码分段：1xxxx 通用 / 2xxxx 认证 / 3xxxx 用户 / 4xxxx 健康 / 5xxxx 运动 / 6xxxx AI
+// 错误码分段：1xxxx 通用 / 2xxxx 认证 / 3xxxx 用户 / 4xxxx 健康 / 5xxxx 运动 / 6xxxx AI / 7xxxx 知识库
 var (
 	ErrOK           = &Error{Code: 0, Msg: "ok"}
 	ErrInvalidParam = &Error{Code: 10001, Msg: "参数错误"}
@@ -83,5 +95,31 @@ var (
 	ErrHealthMeasuredInvalid = &Error{Code: 40009, Msg: "测量时间格式不正确"}
 	ErrHealthValueInvalid    = &Error{Code: 40010, Msg: "健康指标数值不合法"}
 
-	ErrAITimeout = &Error{Code: 60001, Msg: "AI 服务响应超时，请稍后重试"}
+	ErrSportRecommendationNotFound = &Error{Code: 50002, Msg: "运动建议不存在"}
+	ErrSportPreferenceTypeInvalid  = &Error{Code: 50003, Msg: "运动偏好类型不存在或已停用"}
+	ErrSportTemplateUnavailable    = &Error{Code: 50004, Msg: "暂无可用的运动类型模板"}
+
+	ErrAITimeout = &Error{Code: 60001, Msg: "AI 服务响应超时，请稍后重试", HTTPStatus: 504}
+	// ErrAIUnavailable 覆盖上游连接失败、5xx、返回内容为空/格式异常等「模型这一侧不可用」的情况。
+	ErrAIUnavailable = &Error{Code: 60002, Msg: "AI 服务暂时不可用，请稍后重试", HTTPStatus: 503}
+	// ErrAINotConfigured 表示后端没有拿到 LLM API Key 或模型未配置，属于部署问题，不是用户问题。
+	ErrAINotConfigured = &Error{Code: 60003, Msg: "AI 问答服务尚未配置，请联系管理员", HTTPStatus: 503}
+	ErrAIRateLimited   = &Error{Code: 60004, Msg: "AI 服务调用过于频繁，请稍后再试", HTTPStatus: 429}
+	// ErrAIResponseInvalid 表示模型返回无法解析成约定结构（重试后仍失败）。
+	ErrAIResponseInvalid = &Error{Code: 60005, Msg: "AI 返回内容无法解析，请稍后重试", HTTPStatus: 502}
+	// ErrAIConversationDenied 同时覆盖「会话不存在」与「会话属于其他用户」，避免通过错误信息探测他人会话。
+	ErrAIConversationDenied = &Error{Code: 60006, Msg: "会话不存在或无权访问", HTTPStatus: 403}
+
+	// 7xxxx 知识库（内部导入与索引管理）
+	ErrKnowledgeImportInvalid     = &Error{Code: 70001, Msg: "知识文档导入参数不合法"}
+	ErrKnowledgeDocumentNotFound  = &Error{Code: 70002, Msg: "知识文档不存在"}
+	ErrKnowledgeImportConflict    = &Error{Code: 70003, Msg: "知识文档版本冲突，请重试"}
+	ErrKnowledgeChunkHashMismatch = &Error{Code: 70004, Msg: "知识切片内容校验失败"}
+	ErrKnowledgeIndexNotFound     = &Error{Code: 70005, Msg: "知识索引版本不存在"}
+	ErrKnowledgeIndexConflict     = &Error{Code: 70006, Msg: "知识索引状态不允许该操作"}
+	ErrKnowledgeIndexNotReady     = &Error{Code: 70007, Msg: "知识索引产物未就绪"}
+	// Step 3C：RAG 检索服务（Sidecar）异常。语义与 Sidecar 的 503/504 对齐，
+	// 因此显式带 HTTP 状态码，让调用方既能看 body.code 也能看 HTTP 状态。
+	ErrRAGUnavailable = &Error{Code: 70008, Msg: "RAG 检索服务不可用", HTTPStatus: http.StatusServiceUnavailable}
+	ErrRAGTimeout     = &Error{Code: 70009, Msg: "RAG 检索服务超时", HTTPStatus: http.StatusGatewayTimeout}
 )

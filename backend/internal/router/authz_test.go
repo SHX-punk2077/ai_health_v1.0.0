@@ -42,6 +42,7 @@ var (
 var routerTables = []string{
 	"sys_user", "sys_user_role", "sys_role", "sys_role_menu", "sys_menu",
 	"health_profile", "health_record", "sport_type", "sport_info", "sport_disease_detail",
+	"sport_user_config", "sport_recommendation",
 	"ai_conversation", "ai_message",
 }
 
@@ -206,8 +207,9 @@ func TestHTTPAuthorizationAndSportPath(t *testing.T) {
 		handler.NewRoleHandler(roleSvc),
 		handler.NewMenuHandler(menuSvc),
 		handler.NewHealthHandler(nil),
-		handler.NewSportHandler(nil),
+		handler.NewSportHandler(service.NewSportService(repository.NewSportRepo(db), store, nil)),
 		handler.NewAIHandler(nil),
+		nil,
 	)
 	cfg := &config.Config{}
 	cfg.Server.Mode = "test"
@@ -264,8 +266,8 @@ func TestHTTPAuthorizationAndSportPath(t *testing.T) {
 		t.Fatalf("超级管理员访问 /menus 状态 = %d, body=%s", w.Code, w.Body.String())
 	}
 
-	// 运动路由已改为单数；旧路径必须 404，避免前端/文档继续调用旧契约。
-	if w, body := doRequest(t, r, http.MethodGet, "/api/v1/sport/types", plainToken); w.Code != http.StatusOK || body.Code != 10003 {
+	// 运动路由已改为单数并已实现只读字典；旧路径必须 404，避免前端/文档继续调用旧契约。
+	if w, body := doRequest(t, r, http.MethodGet, "/api/v1/sport/types", plainToken); w.Code != http.StatusOK || body.Code != 0 {
 		t.Fatalf("新运动路径响应异常: status=%d body=%s", w.Code, w.Body.String())
 	}
 	if w, _ := doRequest(t, r, http.MethodGet, "/api/v1/sports/types", plainToken); w.Code != http.StatusNotFound {

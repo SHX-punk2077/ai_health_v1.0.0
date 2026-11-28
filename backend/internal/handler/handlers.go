@@ -10,6 +10,10 @@ type Handlers struct {
 	Health *HealthHandler
 	Sport  *SportHandler
 	AI     *AIHandler
+	// KnowledgeInternal 只挂在受控内部路由组，不是普通用户接口。
+	KnowledgeInternal *KnowledgeInternalHandler
+	// KnowledgeRetrieval 公共知识检索编排（内部接口，Sidecar 调用）。
+	KnowledgeRetrieval *KnowledgeRetrievalHandler
 }
 
 func New(
@@ -20,6 +24,11 @@ func New(
 	health *HealthHandler,
 	sport *SportHandler,
 	ai *AIHandler,
+	knowledgeInternal *KnowledgeInternalHandler,
 ) *Handlers {
-	return &Handlers{Auth: auth, User: user, Role: role, Menu: menu, Health: health, Sport: sport, AI: ai}
+	return &Handlers{
+		Auth: auth, User: user, Role: role, Menu: menu,
+		Health: health, Sport: sport, AI: ai,
+		KnowledgeInternal: knowledgeInternal,
+	}
 }

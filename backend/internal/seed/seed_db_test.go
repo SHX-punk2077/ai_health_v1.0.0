@@ -29,6 +29,8 @@ var seedTestTables = []string{
 	"sport_type",
 	"sport_info",
 	"sport_disease_detail",
+	"sport_user_config",
+	"sport_recommendation",
 	"ai_conversation",
 	"ai_message",
 }

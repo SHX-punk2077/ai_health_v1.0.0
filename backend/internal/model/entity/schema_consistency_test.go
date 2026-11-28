@@ -53,6 +53,7 @@ type sqlTable struct {
 	columns     []sqlColumn
 	indexes     map[string]sqlIndex
 	foreignKeys map[string]sqlForeignKey
+	checks      map[string]string
 }
 
 var allSchemaModels = []any{
@@ -67,11 +68,16 @@ var allSchemaModels = []any{
 	&entity.SportType{},
 	&entity.SportInfo{},
 	&entity.SportDiseaseDetail{},
+	&entity.SportUserConfig{},
+	&entity.SportRecommendation{},
 	&entity.AIConversation{},
 	&entity.AIMessage{},
+	&entity.KnowledgeDocument{},
+	&entity.KnowledgeChunk{},
+	&entity.KnowledgeIndexVersion{},
 }
 
-// TestDatabaseHasOnlyModelTables 确认迁移 + GORM 注册后数据库里只有 13 张模型表，
+// TestDatabaseHasOnlyModelTables 确认迁移 + GORM 注册后数据库里只有 18 张模型表，
 // 没有因为 many2many 配置错误而偷偷生成额外的中间表。
 func TestDatabaseHasOnlyModelTables(t *testing.T) {
 	db := openTestDB(t)
@@ -90,17 +96,17 @@ func TestDatabaseHasOnlyModelTables(t *testing.T) {
 	}
 }
 
-// TestGORMEntitySchemaMatchesMigration 校验 13 个 Model 与迁移 SQL 完全一致。
+// TestGORMEntitySchemaMatchesMigration 校验 18 个 Model 与全部迁移 SQL 完全一致。
 func TestGORMEntitySchemaMatchesMigration(t *testing.T) {
-	sqlTables, err := loadSQLSchema(filepath.Join("..", "..", "..", "migrations", "000001_init.up.sql"))
+	sqlTables, err := loadSQLSchemaDir(filepath.Join("..", "..", "..", "migrations"))
 	if err != nil {
 		t.Fatalf("解析迁移 SQL 失败: %v", err)
 	}
-	if len(sqlTables) != 13 {
-		t.Fatalf("迁移 SQL 表数量 = %d, want 13", len(sqlTables))
+	if len(sqlTables) != 18 {
+		t.Fatalf("迁移 SQL 表数量 = %d, want 18", len(sqlTables))
 	}
-	if len(allSchemaModels) != 13 {
-		t.Fatalf("Model 数量 = %d, want 13", len(allSchemaModels))
+	if len(allSchemaModels) != 18 {
+		t.Fatalf("Model 数量 = %d, want 18", len(allSchemaModels))
 	}
 
 	seen := make(map[string]bool, len(sqlTables))
@@ -119,6 +125,7 @@ func TestGORMEntitySchemaMatchesMigration(t *testing.T) {
 			compareColumns(t, parsed, want)
 			compareIndexes(t, parsed, want)
 			compareForeignKeys(t, parsed, want)
+			compareChecks(t, parsed, want)
 		})
 	}
 
@@ -273,6 +280,43 @@ func compareForeignKeys(t *testing.T, parsed *schema.Schema, want sqlTable) {
 	}
 }
 
+// compareChecks 逐项校验 CHECK 约束：名称必须一致，规范化后的表达式必须等价。
+// 现有 15 张表没有 CHECK；knowledge_* 三张表用 CHECK 兜底可见性/状态域。
+func compareChecks(t *testing.T, parsed *schema.Schema, want sqlTable) {
+	t.Helper()
+
+	got := parsed.ParseCheckConstraints()
+	if len(got) != len(want.checks) {
+		t.Errorf("CHECK 数量 = %d, want %d (got=%v)", len(got), len(want.checks), sortedCheckNames(got))
+	}
+	for name, wantExpr := range want.checks {
+		gc, ok := got[name]
+		if !ok {
+			t.Errorf("缺少 CHECK %q", name)
+			continue
+		}
+		if normalizeCheckExpr(gc.Constraint) != normalizeCheckExpr(wantExpr) {
+			t.Errorf("CHECK %q 表达式 = %q, want %q", name, gc.Constraint, wantExpr)
+		}
+	}
+}
+
+func sortedCheckNames(checks map[string]schema.CheckConstraint) []string {
+	names := make([]string, 0, len(checks))
+	for name := range checks {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// normalizeCheckExpr 折叠大小写、反引号与空白，便于比较 SQL DDL 与 GORM tag 中的表达式。
+func normalizeCheckExpr(s string) string {
+	s = strings.ToLower(s)
+	s = strings.ReplaceAll(s, "`", "")
+	return strings.Join(strings.Fields(s), " ")
+}
+
 func constraintColumnNames(c *schema.Constraint) []string {
 	out := make([]string, 0, len(c.ForeignKeys))
 	for _, f := range c.ForeignKeys {
@@ -334,7 +378,42 @@ var (
 	actionRE      = regexp.MustCompile("(?i)ON\\s+(DELETE|UPDATE)\\s+(CASCADE|RESTRICT|SET\\s+NULL|NO\\s+ACTION)")
 	onUpdateTSRE  = regexp.MustCompile("(?i)ON\\s+UPDATE\\s+CURRENT_TIMESTAMP(?:\\([0-9]+\\))?")
 	notNullRE     = regexp.MustCompile("(?i)\\bNOT\\s+NULL\\b")
+	checkRE       = regexp.MustCompile("(?is)^CONSTRAINT\\s+`?([a-z0-9_]+)`?\\s+CHECK\\s*\\((.*)\\)\\s*$")
 )
+
+// loadSQLSchemaDir 按文件名顺序合并所有 *.up.sql 中的建表语句。
+func loadSQLSchemaDir(dir string) (map[string]sqlTable, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".up.sql") {
+			continue
+		}
+		files = append(files, entry.Name())
+	}
+	sort.Strings(files)
+	if len(files) == 0 {
+		return nil, fmt.Errorf("迁移目录 %s 没有 up.sql", dir)
+	}
+
+	tables := make(map[string]sqlTable)
+	for _, name := range files {
+		part, err := loadSQLSchema(filepath.Join(dir, name))
+		if err != nil {
+			return nil, err
+		}
+		for tableName, table := range part {
+			if _, exists := tables[tableName]; exists {
+				return nil, fmt.Errorf("迁移 %s 重复定义表 %s", name, tableName)
+			}
+			tables[tableName] = table
+		}
+	}
+	return tables, nil
+}
 
 func loadSQLSchema(path string) (map[string]sqlTable, error) {
 	raw, err := os.ReadFile(path)
@@ -375,6 +454,7 @@ func parseCreateTable(stmt string) (sqlTable, error) {
 		name:        m[1],
 		indexes:     make(map[string]sqlIndex),
 		foreignKeys: make(map[string]sqlForeignKey),
+		checks:      make(map[string]string),
 	}
 
 	open := strings.Index(stmt, "(")
@@ -402,6 +482,10 @@ func parseCreateTable(stmt string) (sqlTable, error) {
 			name, cols := parseIndex(part[offset:])
 			table.indexes[name] = sqlIndex{name: name, unique: false, columns: cols}
 		case strings.HasPrefix(upper, "CONSTRAINT"):
+			if cm := checkRE.FindStringSubmatch(strings.TrimSpace(part)); cm != nil {
+				table.checks[cm[1]] = cm[2]
+				continue
+			}
 			fk, err := parseForeignKey(part)
 			if err != nil {
 				return sqlTable{}, fmt.Errorf("表 %s: %w", table.name, err)

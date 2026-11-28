@@ -41,7 +41,13 @@ func Page(c *gin.Context, list any, total int64, page, pageSize int) {
 func Fail(c *gin.Context, err error) {
 	var e *errcode.Error
 	if errors.As(err, &e) {
-		c.JSON(httpStatus(e.Code), Body{Code: e.Code, Message: e.Msg, RequestID: c.GetString(ctxRequestID)})
+		status := httpStatus(e.Code)
+		// 显式 HTTPStatus 优先：仅少数必须按 HTTP 状态判别的接口（如 RAG 503/504）使用，
+		// 其余业务错误保持「HTTP 200 + body.code」的既有约定。
+		if e.HTTPStatus > 0 {
+			status = e.HTTPStatus
+		}
+		c.JSON(status, Body{Code: e.Code, Message: e.Msg, RequestID: c.GetString(ctxRequestID)})
 		return
 	}
 	c.JSON(http.StatusInternalServerError, Body{

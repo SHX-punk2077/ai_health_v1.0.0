@@ -58,8 +58,9 @@ func TestSoftDeleteOnlyOnDesignedTables(t *testing.T) {
 	}
 
 	want := map[string]bool{
-		"sys_user":        true,
-		"ai_conversation": true,
+		"sys_user":           true,
+		"ai_conversation":    true,
+		"knowledge_document": true,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("使用 gorm.DeletedAt 的表 = %v, want %v", got, want)

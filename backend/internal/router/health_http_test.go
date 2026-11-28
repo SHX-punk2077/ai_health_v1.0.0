@@ -117,6 +117,7 @@ func TestHTTPHealthProfileRecordsAndTrends(t *testing.T) {
 		handler.NewHealthHandler(healthSvc),
 		handler.NewSportHandler(nil),
 		handler.NewAIHandler(nil),
+		nil,
 	)
 	cfg := &config.Config{}
 	cfg.Server.Mode = "test"

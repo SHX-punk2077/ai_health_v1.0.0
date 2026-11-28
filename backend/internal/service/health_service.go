@@ -699,6 +699,25 @@ func (s *HealthService) Summary(ctx context.Context, uid uint64) (*response.Heal
 	return out, nil
 }
 
+// LatestAgentMetrics 按 Agent 固定白名单读取最近一次测量；不返回完整健康记录或档案。
+func (s *HealthService) LatestAgentMetrics(ctx context.Context, uid uint64, metrics []string) ([]repository.LatestMetricRow, error) {
+	if uid == 0 {
+		return nil, errcode.ErrUnauthorized
+	}
+	allowed := map[string]bool{
+		"heightCm": true, "weightKg": true, "bloodSugarMmol": true,
+		"systolicPressure": true, "diastolicPressure": true,
+		"heartRate": true, "sleepDurationHours": true,
+	}
+	for _, metric := range metrics {
+		if !allowed[metric] {
+			return nil, errcode.ErrInvalidParam.WithMsg("不支持的个人健康指标")
+		}
+	}
+	now := time.Now().UTC()
+	return s.repo.LatestContextMetrics(ctx, uid, metrics, now.Add(-agentHealthWindow), now.Add(time.Minute), summaryMetricRanges)
+}
+
 func profileHeight(p *entity.HealthProfile) *decimal.Decimal {
 	if p == nil {
 		return nil

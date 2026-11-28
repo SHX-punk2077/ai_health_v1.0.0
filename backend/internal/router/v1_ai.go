@@ -16,8 +16,10 @@ func registerAI(v1 *gin.RouterGroup, h *handler.AIHandler, auth gin.HandlerFunc,
 	{
 		g.GET("/conversations", h.ListConversations)
 		g.POST("/conversations", h.CreateConversation)
+		g.GET("/conversations/:id", h.ConversationDetail)
 		g.GET("/conversations/:id/messages", h.Messages)
 		g.DELETE("/conversations/:id", h.DeleteConversation)
 		g.POST("/chat", middleware.RateLimit(store, "uid", 20, time.Minute), h.Chat)
+		g.POST("/agent/chat", middleware.RateLimit(store, "uid", 20, time.Minute), h.AgentChat)
 	}
 }

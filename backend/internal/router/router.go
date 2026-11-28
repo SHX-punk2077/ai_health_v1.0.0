@@ -47,6 +47,9 @@ func New(cfg *config.Config, h *handler.Handlers, tokens *jwt.Manager, store *ca
 		registerAI(v1, h.AI, auth, store)
 	}
 
+	// 内部知识导入：只允许 RAG Sidecar 凭 X-Internal-Token 调用，不暴露给普通用户。
+	registerInternalKnowledge(r, h.KnowledgeInternal, h.KnowledgeRetrieval, cfg.Internal.Token)
+
 	r.NoRoute(func(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"code": 10002, "message": "route not found"})
 	})
@@ -55,13 +58,14 @@ func New(cfg *config.Config, h *handler.Handlers, tokens *jwt.Manager, store *ca
 
 // 便于后续接入 swag；此处只声明常量避免拼写漂移。
 const (
-	prefixAuth   = "/auth"
-	prefixUser   = "/users"
-	prefixRole   = "/roles"
-	prefixMenu   = "/menus"
-	prefixHealth = "/health"
-	prefixSport  = "/sport"
-	prefixAI     = "/ai"
+	prefixAuth              = "/auth"
+	prefixUser              = "/users"
+	prefixRole              = "/roles"
+	prefixMenu              = "/menus"
+	prefixHealth            = "/health"
+	prefixSport             = "/sport"
+	prefixAI                = "/ai"
+	prefixInternalKnowledge = "/internal/v1/knowledge"
 )
 
 var _ = consts.RoleSuperAdmin

@@ -2,8 +2,11 @@ package repository_test
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
+
+	"gorm.io/gorm"
 
 	"ai_health/internal/model/entity"
 	"ai_health/internal/repository"
@@ -70,6 +73,84 @@ func TestAIRepoListConversationsIsolated(t *testing.T) {
 	}
 	if total != 3 || len(list) != 3 {
 		t.Fatalf("只能看到自己的 3 个会话，实际 total=%d len=%d", total, len(list))
+	}
+}
+
+// AppendTurn 必须把一轮问答的两条消息写在同一个事务里：
+// 任一消息失败都要整体回滚（不留孤儿用户消息，也不留空会话）。
+func TestAIRepoAppendTurnAtomic(t *testing.T) {
+	db := openTestDB(t)
+	resetTables(t, db)
+	ctx := context.Background()
+
+	u := mustUser(t, db, "turn_user")
+	repo := repository.NewAIRepo(db)
+
+	// 正常路径：新会话 + 两条消息一次写入，序号连续。
+	conv := &entity.AIConversation{UserID: u.ID, Title: "事务", Status: 1}
+	user := &entity.AIMessage{MessageRole: entity.RoleUser, Content: "q1"}
+	assistant := &entity.AIMessage{MessageRole: entity.RoleAssistant, Content: "a1"}
+	if err := repo.AppendTurn(ctx, conv, user, assistant, true); err != nil {
+		t.Fatalf("正常写入失败: %v", err)
+	}
+	if conv.ID == 0 || user.SequenceNo != 1 || assistant.SequenceNo != 2 {
+		t.Fatalf("会话/序号错误: conv=%d user=%d assistant=%d", conv.ID, user.SequenceNo, assistant.SequenceNo)
+	}
+	msgs, total, err := repo.ListMessages(ctx, conv.ID, nil, 0, 10)
+	if err != nil || total != 2 || len(msgs) != 2 {
+		t.Fatalf("应写入两条消息: total=%d err=%v", total, err)
+	}
+	if msgs[0].MessageRole != entity.RoleUser || msgs[1].MessageRole != entity.RoleAssistant {
+		t.Fatalf("消息角色顺序错误: %+v", msgs)
+	}
+
+	// 注入助手消息写入失败：新会话与用户消息都必须回滚。
+	failAssistant := true
+	if err := db.Callback().Create().Before("gorm:create").Register("test:fail_assistant_turn", func(tx *gorm.DB) {
+		if m, ok := tx.Statement.Dest.(*entity.AIMessage); ok && failAssistant && m.MessageRole == entity.RoleAssistant {
+			tx.AddError(errors.New("injected assistant insert failure"))
+		}
+	}); err != nil {
+		t.Fatalf("注册回调失败: %v", err)
+	}
+
+	badConv := &entity.AIConversation{UserID: u.ID, Title: "失败会话", Status: 1}
+	badUser := &entity.AIMessage{MessageRole: entity.RoleUser, Content: "q2"}
+	badAssistant := &entity.AIMessage{MessageRole: entity.RoleAssistant, Content: "a2"}
+	if err := repo.AppendTurn(ctx, badConv, badUser, badAssistant, true); err == nil {
+		t.Fatal("助手消息写入失败时 AppendTurn 应返回错误")
+	}
+	convs, convTotal, err := repo.ListConversations(ctx, u.ID, 0, 10)
+	if err != nil || convTotal != 1 || len(convs) != 1 || convs[0].ID != conv.ID {
+		t.Fatalf("失败的新会话不应落库: total=%d err=%v", convTotal, err)
+	}
+	if _, total, _ := repo.ListMessages(ctx, conv.ID, nil, 0, 10); total != 2 {
+		t.Fatalf("失败事务不应写入用户消息: 现有消息 %d", total)
+	}
+
+	// 已有会话内失败：用户消息也必须回滚，序号不能前进。
+	badUser2 := &entity.AIMessage{MessageRole: entity.RoleUser, Content: "q3"}
+	badAssistant2 := &entity.AIMessage{MessageRole: entity.RoleAssistant, Content: "a3"}
+	if err := repo.AppendTurn(ctx, conv, badUser2, badAssistant2, false); err == nil {
+		t.Fatal("已有会话内助手写入失败也应返回错误")
+	}
+	msgs, total, err = repo.ListMessages(ctx, conv.ID, nil, 0, 10)
+	if err != nil || total != 2 || len(msgs) != 2 {
+		t.Fatalf("失败事务不应追加消息: total=%d err=%v", total, err)
+	}
+	if msgs[1].SequenceNo != 2 {
+		t.Fatalf("失败事务不应推进序号: %d", msgs[1].SequenceNo)
+	}
+
+	// 关闭失败注入后，同一会话可继续正常写入。
+	failAssistant = false
+	user3 := &entity.AIMessage{MessageRole: entity.RoleUser, Content: "q4"}
+	assistant3 := &entity.AIMessage{MessageRole: entity.RoleAssistant, Content: "a4"}
+	if err := repo.AppendTurn(ctx, conv, user3, assistant3, false); err != nil {
+		t.Fatalf("恢复后写入失败: %v", err)
+	}
+	if user3.SequenceNo != 3 || assistant3.SequenceNo != 4 {
+		t.Fatalf("恢复后序号错误: user=%d assistant=%d", user3.SequenceNo, assistant3.SequenceNo)
 	}
 }
 

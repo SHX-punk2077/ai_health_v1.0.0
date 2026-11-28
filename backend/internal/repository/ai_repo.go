@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -87,6 +88,45 @@ func (r *AIRepo) AppendMessage(ctx context.Context, m *entity.AIMessage) error {
 		}
 		m.SequenceNo = max + 1
 		return tx.Create(m).Error
+	})
+}
+
+// AppendTurn 在同一个事务内写入一轮问答：用户消息 + 助手消息（sequence_no 连续），
+// 可选在同一事务内创建会话（createConversation=true 时忽略 conv.ID）。
+// 任一写入失败都会整体回滚：不会留下孤儿用户消息，也不会留下只有用户消息的半轮对话。
+func (r *AIRepo) AppendTurn(ctx context.Context, conv *entity.AIConversation, userMsg, assistantMsg *entity.AIMessage, createConversation bool) error {
+	if conv == nil || userMsg == nil || assistantMsg == nil {
+		return errors.New("ai: 事务写入参数不能为空")
+	}
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		seq := uint32(1)
+		if createConversation {
+			conv.ID = 0
+			if err := tx.Create(conv).Error; err != nil {
+				return err
+			}
+		} else {
+			var row entity.AIConversation
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+				Select("id").Where("id = ?", conv.ID).First(&row).Error; err != nil {
+				return err
+			}
+			var max uint32
+			if err := tx.Model(&entity.AIMessage{}).
+				Where("conversation_id = ?", conv.ID).
+				Select("COALESCE(MAX(sequence_no), 0)").Scan(&max).Error; err != nil {
+				return err
+			}
+			seq = max + 1
+		}
+		userMsg.ConversationID = conv.ID
+		userMsg.SequenceNo = seq
+		if err := tx.Create(userMsg).Error; err != nil {
+			return err
+		}
+		assistantMsg.ConversationID = conv.ID
+		assistantMsg.SequenceNo = seq + 1
+		return tx.Create(assistantMsg).Error
 	})
 }
 

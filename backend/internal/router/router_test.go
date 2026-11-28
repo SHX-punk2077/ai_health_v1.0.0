@@ -32,6 +32,7 @@ func TestRequiredRoutesRegistered(t *testing.T) {
 		handler.NewHealthHandler(nil),
 		handler.NewSportHandler(nil),
 		handler.NewAIHandler(nil),
+		nil,
 	)
 	_ = db
 
@@ -91,6 +92,11 @@ func TestRequiredRoutesRegistered(t *testing.T) {
 		"GET /api/v1/sport/types",
 		"GET /api/v1/sport/infos",
 		"GET /api/v1/sport/diseases",
+		"GET /api/v1/sport/config",
+		"PUT /api/v1/sport/config",
+		"POST /api/v1/sport/recommendations",
+		"GET /api/v1/sport/recommendations",
+		"GET /api/v1/sport/recommendations/:id",
 		"POST /api/v1/sport/infos",
 		"PUT /api/v1/sport/infos/:id",
 		"POST /api/v1/ai/conversations",
@@ -120,6 +126,7 @@ func TestStaticSegmentWinsOverParam(t *testing.T) {
 		handler.NewHealthHandler(nil),
 		handler.NewSportHandler(nil),
 		handler.NewAIHandler(nil),
+		nil,
 	)
 	r := New(cfg, h, tokens, cache.New(nil), nil)
 
