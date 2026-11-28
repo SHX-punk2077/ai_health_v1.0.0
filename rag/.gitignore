@@ -1,0 +1,24 @@
+# Python 本地环境与缓存，不得提交
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# 本地凭据
+.env
+
+# pytest 临时目录
+pytest-of-*/
+
+
+# jieba 运行时词典缓存（首次分词时自动生成）
+jieba.cache
+
+# 模型权重与索引产物：不进 Git（体积大、可重建）
+data/models/
+fastembed_cache/
+data/indexes/
+data/indexes-*/
+*.index
+*.onnx

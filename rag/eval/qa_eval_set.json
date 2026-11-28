@@ -1,0 +1,271 @@
+{
+  "version": 1,
+  "name": "step4-qa-eval",
+  "description": "Step 4 问答评测集：12 条知识库内问题（覆盖 5 篇公共文档）+ 3 条知识库外问题，用于评估引用命中、关键词覆盖与无依据回答。",
+  "topK": 5,
+  "questions": [
+    {
+      "id": "qa01",
+      "question": "高血压患者每天吃盐多少合适？",
+      "type": "semantic",
+      "expectedDocumentIds": [
+        "2"
+      ],
+      "expectedChunkIds": [
+        "4"
+      ],
+      "keywordGroups": [
+        [
+          "5克",
+          "5 克"
+        ],
+        [
+          "食盐",
+          "钠盐"
+        ]
+      ]
+    },
+    {
+      "id": "qa02",
+      "question": "什么是高血压？",
+      "type": "semantic",
+      "expectedDocumentIds": [
+        "1"
+      ],
+      "expectedChunkIds": [
+        "1"
+      ],
+      "keywordGroups": [
+        [
+          "收缩压"
+        ],
+        [
+          "140",
+          "舒张压"
+        ]
+      ]
+    },
+    {
+      "id": "qa03",
+      "question": "高血压是怎么分级的？",
+      "type": "semantic",
+      "expectedDocumentIds": [
+        "1"
+      ],
+      "expectedChunkIds": [
+        "3"
+      ],
+      "keywordGroups": [
+        [
+          "1级",
+          "1 级"
+        ],
+        [
+          "160"
+        ]
+      ]
+    },
+    {
+      "id": "qa04",
+      "question": "空腹血糖多少算正常？",
+      "type": "keyword",
+      "expectedDocumentIds": [
+        "3"
+      ],
+      "expectedChunkIds": [
+        "7"
+      ],
+      "keywordGroups": [
+        [
+          "3.9"
+        ],
+        [
+          "6.1"
+        ]
+      ]
+    },
+    {
+      "id": "qa05",
+      "question": "糖化血红蛋白的正常范围是多少？",
+      "type": "terminology",
+      "expectedDocumentIds": [
+        "3"
+      ],
+      "expectedChunkIds": [
+        "8"
+      ],
+      "keywordGroups": [
+        [
+          "4%",
+          "4 %"
+        ],
+        [
+          "6%",
+          "6 %"
+        ]
+      ]
+    },
+    {
+      "id": "qa06",
+      "question": "低血糖会有哪些表现？",
+      "type": "keyword",
+      "expectedDocumentIds": [
+        "3"
+      ],
+      "expectedChunkIds": [
+        "9"
+      ],
+      "keywordGroups": [
+        [
+          "心慌",
+          "出汗"
+        ],
+        [
+          "3.9"
+        ]
+      ]
+    },
+    {
+      "id": "qa07",
+      "question": "最大心率怎么估算？",
+      "type": "keyword",
+      "expectedDocumentIds": [
+        "4"
+      ],
+      "expectedChunkIds": [
+        "10"
+      ],
+      "keywordGroups": [
+        [
+          "220"
+        ],
+        [
+          "年龄"
+        ]
+      ]
+    },
+    {
+      "id": "qa08",
+      "question": "运动时能说话但不能唱歌算什么强度？",
+      "type": "negation",
+      "expectedDocumentIds": [
+        "4"
+      ],
+      "expectedChunkIds": [
+        "11"
+      ],
+      "keywordGroups": [
+        [
+          "中等强度"
+        ],
+        [
+          "说话",
+          "唱歌"
+        ]
+      ]
+    },
+    {
+      "id": "qa09",
+      "question": "高血压人群运动要注意什么？",
+      "type": "semantic",
+      "expectedDocumentIds": [
+        "4"
+      ],
+      "expectedChunkIds": [
+        "12"
+      ],
+      "keywordGroups": [
+        [
+          "有氧运动"
+        ],
+        [
+          "150"
+        ]
+      ]
+    },
+    {
+      "id": "qa10",
+      "question": "血脂四项包括哪些指标？",
+      "type": "terminology",
+      "expectedDocumentIds": [
+        "5"
+      ],
+      "expectedChunkIds": [
+        "13"
+      ],
+      "keywordGroups": [
+        [
+          "总胆固醇"
+        ],
+        [
+          "低密度脂蛋白"
+        ]
+      ]
+    },
+    {
+      "id": "qa11",
+      "question": "血脂检查前要空腹多久？",
+      "type": "keyword",
+      "expectedDocumentIds": [
+        "5"
+      ],
+      "expectedChunkIds": [
+        "14"
+      ],
+      "keywordGroups": [
+        [
+          "10"
+        ],
+        [
+          "12"
+        ]
+      ]
+    },
+    {
+      "id": "qa12",
+      "question": "隐形盐藏在哪些食物里？",
+      "type": "semantic",
+      "expectedDocumentIds": [
+        "2"
+      ],
+      "expectedChunkIds": [
+        "4"
+      ],
+      "keywordGroups": [
+        [
+          "酱油",
+          "咸菜"
+        ],
+        [
+          "加工肉",
+          "火腿肠",
+          "方便面"
+        ]
+      ]
+    },
+    {
+      "id": "oos01",
+      "question": "汽车轮胎多久需要更换一次？",
+      "type": "out_of_scope",
+      "expectedDocumentIds": [],
+      "expectedChunkIds": [],
+      "keywordGroups": []
+    },
+    {
+      "id": "oos02",
+      "question": "怎么申请一张信用卡？",
+      "type": "out_of_scope",
+      "expectedDocumentIds": [],
+      "expectedChunkIds": [],
+      "keywordGroups": []
+    },
+    {
+      "id": "oos03",
+      "question": "明天北京的天气怎么样？",
+      "type": "out_of_scope",
+      "expectedDocumentIds": [],
+      "expectedChunkIds": [],
+      "keywordGroups": []
+    }
+  ]
+}

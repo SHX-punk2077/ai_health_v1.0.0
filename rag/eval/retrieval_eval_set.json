@@ -1,0 +1,233 @@
+{
+  "version": 1,
+  "createdAt": "2026-11-22",
+  "note": "Step 3B 检索评测集：查询与期望文档在跑评测前固定，禁止看到结果后调整答案。",
+  "topK": 5,
+  "documents": [
+    {
+      "id": 1,
+      "title": "高血压基础认知",
+      "docKey": "public-hypertension-basics"
+    },
+    {
+      "id": 2,
+      "title": "高血压患者的饮食与生活方式",
+      "docKey": "public-hypertension-lifestyle"
+    },
+    {
+      "id": 3,
+      "title": "血糖指标怎么看",
+      "docKey": "public-blood-glucose"
+    },
+    {
+      "id": 4,
+      "title": "运动强度与心率",
+      "docKey": "public-exercise-heart-rate"
+    },
+    {
+      "id": 5,
+      "title": "血脂异常与动脉粥样硬化",
+      "docKey": "public-blood-lipid"
+    }
+  ],
+  "queries": [
+    {
+      "id": "q01",
+      "query": "什么是高血压？",
+      "expectedDocuments": [
+        1
+      ],
+      "type": "semantic",
+      "origin": "step3a"
+    },
+    {
+      "id": "q02",
+      "query": "每天吃盐多少合适？",
+      "expectedDocuments": [
+        2
+      ],
+      "type": "semantic",
+      "origin": "step3a"
+    },
+    {
+      "id": "q03",
+      "query": "运动对血压管理有什么帮助？",
+      "expectedDocuments": [
+        4
+      ],
+      "type": "semantic",
+      "origin": "step3a"
+    },
+    {
+      "id": "q04",
+      "query": "血糖指标通常如何理解？",
+      "expectedDocuments": [
+        3
+      ],
+      "type": "semantic",
+      "origin": "step3a"
+    },
+    {
+      "id": "q05",
+      "query": "空腹血糖多少算正常？",
+      "expectedDocuments": [
+        3
+      ],
+      "type": "keyword",
+      "origin": "step3a"
+    },
+    {
+      "id": "q06",
+      "query": "糖化血红蛋白代表什么？",
+      "expectedDocuments": [
+        3
+      ],
+      "type": "keyword",
+      "origin": "step3a"
+    },
+    {
+      "id": "q07",
+      "query": "心率和运动强度有什么关系？",
+      "expectedDocuments": [
+        4
+      ],
+      "type": "keyword",
+      "origin": "step3a"
+    },
+    {
+      "id": "q08",
+      "query": "如何判断运动强度是否合适？",
+      "expectedDocuments": [
+        4
+      ],
+      "type": "semantic",
+      "origin": "step3a"
+    },
+    {
+      "id": "q09",
+      "query": "高血压患者应该怎么运动？",
+      "expectedDocuments": [
+        4
+      ],
+      "type": "semantic",
+      "origin": "step3a"
+    },
+    {
+      "id": "q10",
+      "query": "低血糖有哪些表现？",
+      "expectedDocuments": [
+        3
+      ],
+      "type": "keyword",
+      "origin": "step3a"
+    },
+    {
+      "id": "q11",
+      "query": "高血压患者日常生活需要注意什么？",
+      "expectedDocuments": [
+        2
+      ],
+      "type": "semantic",
+      "origin": "step3a"
+    },
+    {
+      "id": "q12",
+      "query": "高血压与饮食有什么关系？",
+      "expectedDocuments": [
+        2
+      ],
+      "type": "semantic",
+      "origin": "step3a"
+    },
+    {
+      "id": "q13",
+      "query": "收缩压140算高血压吗",
+      "expectedDocuments": [
+        1
+      ],
+      "type": "keyword",
+      "origin": "step3b"
+    },
+    {
+      "id": "q14",
+      "query": "降压药可以自己停吗",
+      "expectedDocuments": [
+        2
+      ],
+      "type": "negation",
+      "origin": "step3b"
+    },
+    {
+      "id": "q15",
+      "query": "糖化血红蛋白控制目标是多少",
+      "expectedDocuments": [
+        3
+      ],
+      "type": "keyword",
+      "origin": "step3b"
+    },
+    {
+      "id": "q16",
+      "query": "低密度脂蛋白胆固醇有什么危害",
+      "expectedDocuments": [
+        5
+      ],
+      "type": "terminology",
+      "origin": "step3b"
+    },
+    {
+      "id": "q17",
+      "query": "运动时能说话但不能唱歌算什么强度",
+      "expectedDocuments": [
+        4
+      ],
+      "type": "negation",
+      "origin": "step3b"
+    },
+    {
+      "id": "q18",
+      "query": "隐形盐藏在哪些食物里",
+      "expectedDocuments": [
+        2
+      ],
+      "type": "keyword",
+      "origin": "step3b"
+    },
+    {
+      "id": "q19",
+      "query": "餐后两小时血糖多少算正常",
+      "expectedDocuments": [
+        3
+      ],
+      "type": "keyword",
+      "origin": "step3b"
+    },
+    {
+      "id": "q20",
+      "query": "DASH饮食是什么",
+      "expectedDocuments": [
+        2
+      ],
+      "type": "terminology",
+      "origin": "step3b"
+    },
+    {
+      "id": "q21",
+      "query": "血脂检查前要空腹多久",
+      "expectedDocuments": [
+        5
+      ],
+      "type": "keyword",
+      "origin": "step3b"
+    },
+    {
+      "id": "q22",
+      "query": "高血压患者不建议做高强度运动吗",
+      "expectedDocuments": [
+        4
+      ],
+      "type": "negation",
+      "origin": "step3b"
+    }
+  ]
+}

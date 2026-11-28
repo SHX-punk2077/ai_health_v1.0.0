@@ -1,0 +1,14 @@
+# RAG Sidecar 运行时依赖（Python 3.12，版本固定）
+fastapi==0.115.6
+uvicorn==0.32.1
+pydantic==2.10.4
+pypdf==5.1.0
+httpx==0.28.1
+python-multipart==0.0.20
+# Embedding + 向量索引（Step 3A）
+numpy==2.5.5
+onnxruntime==1.32.0
+fastembed==0.9.1
+faiss-cpu==1.16.0
+# 中文分词（Step 3B，BM25 通道）
+jieba==0.42.1
