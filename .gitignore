@@ -35,3 +35,16 @@ Thumbs.db
 # go 构建缓存（容器外的本地目录）
 .gocache/
 .gotmp/
+tmp_go_cache/
+tmp_go_tmp/
+
+# pip 缓存/临时目录（子进程写 %LOCALAPPDATA%\pip 被系统拒绝时改工作区）
+tmp_pip_cache/
+tmp_pip_tmp/
+# pip 在仓库根目录留下的构建临时目录（PIP_NO_CLEANUP 或异常退出时残留）
+pip-build-env-*/
+pip-build-tracker-*/
+pip-ephem-wheel-cache-*/
+pip-install-*/
+pip-modern-metadata-*/
+pip-unpack-*/
