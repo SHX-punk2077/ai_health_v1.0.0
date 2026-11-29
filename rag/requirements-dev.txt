@@ -1,0 +1,4 @@
+# 仅开发/测试依赖；运行时依赖见 requirements.txt（版本固定）
+-r requirements.txt
+pytest==8.3.4
+ruff==0.8.4

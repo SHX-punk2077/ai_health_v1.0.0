@@ -1,0 +1,27 @@
+# Model/index artifacts are mounted at runtime; never send them in the build context.
+data/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+tests/
+eval/
+.env
+.env.*
+.git/
+.gitignore
+README.md
+requirements-dev.txt
+# Local pip/build/test scratch directories observed in the workspace.
+pip-*
+pytest-of-*
+fastembed_cache/
+tmp*/
+# Python caches at any nesting depth (Docker patterns without ** only match the context root).
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+# .env files at any nesting depth; keep the root-level .env/.env.* rules above.
+**/.env
+**/.env.*

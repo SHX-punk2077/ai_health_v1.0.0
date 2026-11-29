@@ -1,0 +1,42 @@
+# 依赖与构建产物
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+backend/bin/
+*.exe
+*.test
+*.out
+
+# 环境与 Secret
+.env
+.env.*
+!.env.example
+frontend/.env.local
+frontend/.env.development
+frontend/.env.production
+deploy/.env
+deploy/secrets/
+secrets/
+
+# 本地缓存
+.tmp/
+.gocache/
+.gotmp/
+tmp_go_cache/
+tmp_go_tmp/
+tmp_pip_cache/
+tmp_pip_tmp/
+.npm-cache/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+fastembed_cache/
+
+# 运行数据与模型
+rag/data/
+go_newcache/
+*.log
+*.dump
+*.sql.gz

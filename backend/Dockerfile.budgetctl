@@ -1,0 +1,37 @@
+# syntax=docker/dockerfile:1
+# budgetctl helper 镜像（P2-10-H4 H4-B）。
+#
+# 边界（冻结）：
+#   - 只包含运行 budgetctl 所需的静态二进制，运行阶段为 scratch；
+#   - 不写任何 API Key / RAG Token / 数据库口令到镜像层（构建脚本不传秘密）；
+#   - 不复制真实预算文件，也不把预算卷作为 build context 内容（context 仅有源码）；
+#   - 运行时不启动 API、不连接业务网络、不需要 MySQL/Redis/RAG；
+#   - 仅通过显式 named volume 访问 /app/budget、/app/data、/app/export。
+#
+# 二进制来源一致性：SOURCE_DIGEST 由 deploy/budget/build-helper.ps1 计算
+# （算法在 cmd/budgetctl/version.go 的 sourceDigest），写入 main.buildStamp；
+# 镜像内 budgetctl version 的 SOURCE_DIGEST 必须与当前源码重算值一致。
+
+# ---- build ----
+FROM golang:1.27.4-alpine AS build
+WORKDIR /src
+ARG GOPROXY=https://goproxy.cn,direct
+ARG SOURCE_DIGEST=dev
+ENV CGO_ENABLED=0 \
+    GOOS=linux \
+    GOTOOLCHAIN=local \
+    GOPROXY=${GOPROXY} \
+    GOSUMDB=sum.golang.google.cn
+COPY go.mod go.sum ./
+RUN go mod download
+# 只复制 budgetctl 及其唯一内部依赖，避免 API/配置/测试/本地文件进入构建阶段。
+COPY cmd/budgetctl ./cmd/budgetctl
+COPY internal/ai/callcounter ./internal/ai/callcounter
+RUN go build -trimpath -ldflags="-s -w -X main.buildStamp=${SOURCE_DIGEST}" -o /out/budgetctl ./cmd/budgetctl
+
+# ---- run ----
+# scratch：无 shell、无网络工具、无包管理器、无秘密、无预算文件。
+FROM scratch
+COPY --from=build /out/budgetctl /usr/local/bin/budgetctl
+ENTRYPOINT ["/usr/local/bin/budgetctl"]
+CMD ["version"]
