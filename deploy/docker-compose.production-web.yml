@@ -1,0 +1,22 @@
+# PHASE 28：Web 运行镜像身份 override（受版本控制）。
+#
+# 用途：把 web 固定到由当前前端源码构建并完成 Playwright 验收的镜像，
+# 避免 Compose 默认的 <project>_web/latest 可变标签导致运行版本漂移。
+#
+# 用法（仅 Web 重建）：
+#   docker compose -p ai-health --env-file <env-file> \
+#     -f deploy/docker-compose.yml \
+#     -f deploy/docker-compose.production-api.yml \
+#     -f deploy/docker-compose.production-web.yml \
+#     up -d --no-deps web
+#
+# 约束：
+#   - 只设置 web.image；不改 build 上下文、环境变量、卷、网络或其他服务。
+#   - 任何 up/重建仍需阶段授权；本文件不自动启动服务。
+# 历史回滚镜像：
+#   ai-health-web:p29-20261128     = PHASE 29 运行版本（保留）
+#   ai-health-web:p28-20261128     = sha256:ccd610d9475f（PHASE 28 运行版本）
+#   ai-health-web:pre-p28-20261128 = sha256:e60f4a5acb0b（PHASE 28 前运行版本）
+services:
+  web:
+    image: ai-health-web:p30-20261128

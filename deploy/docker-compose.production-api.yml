@@ -1,0 +1,29 @@
+# P2-10-R5-A / R6-A4：生产镜像身份正式 override（受版本控制）。
+#
+# 用途：生产/验收部署必须叠加本文件，把 api 与 rag 固定到经过验收的镜像标签，
+# 取代 P2-10-F10 使用的 git-ignored 临时 override（tmp_go_tmp/f10-deploy/compose.f10-image.yml）。
+#
+# 用法（仅示例；任何 up/重建均需单独授权）：
+#   docker compose -p ai-health --env-file <env-file> \
+#     -f deploy/docker-compose.yml -f <db1 override> -f deploy/docker-compose.production-api.yml \
+#     config            # 只读解析，核对 api.image / rag.image
+#
+# 约束：
+#   - 本文件只设置 api.image 与 rag.image；不改 build 上下文、环境变量、卷、网络、Mock 门禁或其他服务。
+#   - image 与 deploy/docker-compose.yml 的 build 共存时，Compose 优先使用本地已存在的该标签镜像；
+#     仅在镜像缺失或显式 --build 时才会构建并打上该标签。
+#   - 当前固定镜像（PHASE30：问安离线优先问答 + 每账号 3 次在线额度；RAG 保持 p16final）：
+#       api = ai-health-api:p30-20261128
+#       rag = ai-health-rag:p16final-20261128
+#   - 上一版 API 回滚镜像：ai-health-api:p16final-20261128（保留）。
+#   - 历史 api 镜像保留：r6g-20261128、p16r1-20261128、f10-20261128、f6-rollback-20261128。
+#   - 历史回滚镜像仍保留且未被覆盖：
+#       ai-health-api:latest / ai-health-api:f6-rollback-20261128 = sha256:6fec80a0…73b5（F6 基线）
+#       ai-health-api:f10-20261128 = sha256:022659a4…19be（F10 基线）
+#       ai-health-rag:latest = sha256:6615737b…4929（R6-B 时期基线）
+#   - 更换镜像标签属于部署变更，必须走新的验收与授权；不得仅凭修改本文件宣称运行态已更新。
+services:
+  api:
+    image: ai-health-api:p30-20261128
+  rag:
+    image: ai-health-rag:p16final-20261128
