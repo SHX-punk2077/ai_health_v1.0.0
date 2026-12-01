@@ -8,6 +8,10 @@ backend/bin/
 # config & secrets
 .env
 deploy/.env
+# P2-10-R6-D：密钥文件目录（Compose secrets 的宿主机来源）绝不入库。
+# 生产建议放在仓库之外（如 %LOCALAPPDATA%\aihealth\secrets 或 /etc/aihealth/secrets）。
+deploy/secrets/
+secrets/
 backend/configs/local.yaml
 backend/configs/*.local.yaml
 

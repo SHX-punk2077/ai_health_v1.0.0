@@ -1,6 +1,6 @@
 # AI 健康管理系统（ai_health）
 
-> 面向个人健康管理的毕业设计项目：健康档案、健康记录、运动建议与 AI 健康助手。
+> 面向个人健康管理的毕业设计项目：健康档案、健康记录、运动建议与问安 AI 健康助手。
 > 本项目不是医疗器械，不提供诊断或治疗意见；健康建议不能替代医生诊断。
 
 ## 文档导航
@@ -15,6 +15,16 @@
 | [docs/seed.md](docs/seed.md) | 本地演示数据生成说明 |
 | [rag/README.md](rag/README.md) | RAG 检索服务启动、接口与索引构建 |
 | [deploy/docker-compose.yml](deploy/docker-compose.yml) | 六服务容器编排 |
+| [docs/graduation-delivery-handbook-2026-11-28.md](docs/graduation-delivery-handbook-2026-11-28.md) | 毕业设计交付手册：功能、架构、流程、部署、测试、演示与限制 |
+| [docs/final-delivery-acceptance-2026-11-28.md](docs/final-delivery-acceptance-2026-11-28.md) | FINAL-DELIVERY 最终验收报告 |
+| [docs/phase-31-graduation-defense-preparation-2026-11-28.md](docs/phase-31-graduation-defense-preparation-2026-11-28.md) | PHASE 31：答辩 PPT、讲稿、Q&A、演示手册、系统说明与真实性核查 |
+| [docs/final-delivery-final-2026-11-30.md](docs/final-delivery-final-2026-11-30.md) | 当前最终交付状态、功能/架构/测试/文档一致性与未验证边界 |
+| [docs/phase-35-deepseek-removal-report-2026-11-30.md](docs/phase-35-deepseek-removal-report-2026-11-30.md) | PHASE35-FINAL 历史清理报告：远程模型接入移除、离线问答保留 |
+| [docs/defense/README.md](docs/defense/README.md) | 毕业设计答辩材料入口（PPT/PDF/讲稿/演示/系统说明） |
+| [docs/phase-30-offline-first-and-online-quota-implementation-2026-11-28.md](docs/phase-30-offline-first-and-online-quota-implementation-2026-11-28.md) | PHASE 30 历史快照：在线额度已由后续阶段移除，文档仅作历史记录 |
+| [docs/phase-29-final-gap-closure-2026-11-28.md](docs/phase-29-final-gap-closure-2026-11-28.md) | PHASE 29 最终缺口收口：DeepSeek 前置核查（BLOCKED）、Rerank 决策、注册页/历史会话、Docker 回归 |
+| [docs/phase-28-final-delivery-closure-2026-11-28.md](docs/phase-28-final-delivery-closure-2026-11-28.md) | PHASE 28 最终验收：Web 源码同步、清理、DeepSeek 前置检查、全栈回归 |
+| [docs/phase-28-project-cleanup-2026-11-28.md](docs/phase-28-project-cleanup-2026-11-28.md) | PHASE 28 项目清理报告：文件/镜像/配置变更与保留对象 |
 
 ---
 
@@ -28,14 +38,14 @@
 - **健康记录**：按测量时间保存的历史指标，支持新增、编辑、删除、筛选和查看详情。
 - **健康趋势**：按日/周/月聚合指标，用真实记录生成趋势图；数据不足时明确提示，不补造数据。
 - **运动健康**：运动目标与约束配置、服务端运动风险规则、待确认的运动建议草案、已确认建议历史与只读详情。
-- **AI 健康助手**：知识问答、个人健康咨询、运动建议三类能力，分别对应三种固定意图。
+- **问安**：基于本地健康知识资料检索，以规则/模板组织离线回答、展示引用并在无可靠依据时拒答；个人健康咨询和运动建议通过现有独立授权/确认流程完成，不提供在线模型咨询。
 - **个人设置**：个人资料、登录密码，以及平台当前实际采用的数据使用说明。
 
 系统由 Vue 3 单页应用、Go HTTP 服务、独立 Python RAG 检索服务和 MySQL/Redis 组成，可用 Docker Compose 以六个服务整体部署。
 
 ### 三条核心产品边界
 
-1. **个人健康数据逐次授权**：个人健康咨询和运动建议在读取个人数据前，必须由用户针对当前请求单独授权；未授权时后端不读取数据，前端也不能绕过。
+1. **个人健康数据逐次授权**：个人健康咨询和运动建议在读取个人数据前，必须由用户针对当前请求单独授权；未授权时后端不读取数据，前端也不能绕过。个人健康咨询保留读取授权与独立处理授权两道逐次确认；当前业务路径不向第三方模型发送个人健康数据，历史授权字段不代表在线模型服务仍可用。
 2. **知识问答有依据**：知识问答走知识库检索，回答附带引用来源；检索不到资料时明确提示「资料不足」，不伪造引用。
 3. **运动建议需确认**：服务端生成的运动建议只作为待确认草案，用户确认后才写入正式历史；不同意则丢弃。
 
@@ -86,7 +96,7 @@
 
 说明：
 
-- 注册接口创建的用户默认绑定 `user` 角色；前端**没有注册页面**，账号由管理员开通或开发环境 seed 生成。
+- 注册接口创建的用户默认绑定 `user` 角色；前端提供自助注册页 `/register`（PHASE 29 补齐），账号也可由管理员开通或开发环境 seed 生成。
 - 后端存在用户、角色、菜单管理接口，但**没有配套管理员前端**；这些接口只应通过受控客户端调用。
 - 前端路由守卫只检查是否存在登录令牌，不按角色做页面级分流；真正的数据权限由后端 JWT 身份和用户范围隔离保证。
 
@@ -110,17 +120,17 @@
 
 | 编号 | 功能 | 业务目的 | 核心实现位置 | 当前状态 |
 | --- | --- | --- | --- | --- |
-| R01 | 登录与会话 | 只允许已认证用户访问个人健康数据 | `frontend/src/views/login/LoginView.vue`、`backend/internal/service/auth_service.go`、`frontend/src/utils/request.ts` | 已实现；注册页面未实现（注册 API 存在） |
+| R01 | 登录与会话 | 只允许已认证用户访问个人健康数据 | `frontend/src/views/login/LoginView.vue`、`RegisterView.vue`、`backend/internal/service/auth_service.go`、`frontend/src/utils/request.ts` | 已实现；注册页已补齐（PHASE 29，浏览器实测 PASS） |
 | R02 | 健康档案 | 维护个人基础健康信息 | `frontend/src/components/health/ProfilePanel.vue`、`backend/internal/service/health_service.go` | 已实现 |
 | R03 | 健康记录增删改查 | 连续记录、编辑和删除历史测量 | `frontend/src/components/health/RecordsPanel.vue`、`RecordEditDialog.vue`、`RecordDetailDrawer.vue` | 已实现 |
 | R04 | 健康摘要与趋势 | 汇总最近指标并按时间聚合 | `frontend/src/views/dashboard/DashboardView.vue`、`frontend/src/components/ui/TrendChart.vue`、`backend/internal/service/health_service.go` | 已实现 |
 | R05 | 运动配置 | 约束运动建议的目标、经验、频率和限制 | `frontend/src/views/sport/SportConfigView.vue`、`backend/internal/service/sport_service.go` | 已实现 |
-| R06 | 运动建议生成与风险门控 | 服务端规则评估风险，避免高风险建议 | `frontend/src/views/sport/SportAdviceView.vue`、`backend/internal/service/sport_risk.go`、`sport_advice.go` | 已实现；草案确认保存端到端未验证 |
-| R07 | 建议确认与历史 | 用户确认后才持久化，历史只读 | `frontend/src/views/sport/SportHistoryView.vue`、`SportAdviceDetailView.vue`、`backend/internal/repository/sport_repo.go` | 已实现；确认保存链路 NOT VERIFIED |
+| R06 | 运动建议生成与风险门控 | 服务端规则评估风险，避免高风险建议 | `frontend/src/views/sport/SportAdviceView.vue`、`backend/internal/service/sport_risk.go`、`sport_advice.go` | 已实现；草案确认保存已通过 API 冒烟与 Go DB 测试 |
+| R07 | 建议确认与历史 | 用户确认后才持久化，历史只读 | `frontend/src/views/sport/SportHistoryView.vue`、`SportAdviceDetailView.vue`、`backend/internal/repository/sport_repo.go` | 已实现；确认保存已通过 API 冒烟与 Go DB 测试 |
 | R08 | 运动知识库 | 浏览运动类型、运动要点与疾病注意事项 | `frontend/src/views/sport/SportLibraryView.vue` | 已实现 |
-| R09 | AI 知识问答 | 基于知识库回答并展示来源 | `frontend/src/views/ai/ChatView.vue`、`frontend/src/components/ai/SourceCitation.vue`、`backend/internal/service/ai_agent_service.go` | 已实现；真实回答与引用展示 NOT VERIFIED |
-| R10 | 个人健康咨询与逐次授权 | 每次咨询单独授权，未授权不读取数据 | `ChatView.vue`、`backend/internal/service/health_context.go`、`ai_service.go` | 已实现；授权与拒绝交互已验证，成功回答 NOT VERIFIED |
-| R11 | AI 运动建议 | 结合运动配置与授权数据生成建议草案 | `ChatView.vue`、`backend/internal/service/sport_advice.go` | 已实现；草案确认保存未端到端验证 |
+| R09 | 问安知识问答 | 本地离线问答、展示来源与无证据拒答 | `frontend/src/views/ai/ChatView.vue`、`backend/internal/service/offline_answer.go` | 离线链路保留；Provider 固定 Mock，不调用远程模型 |
+| R10 | 个人健康咨询与逐次授权 | 每次咨询单独授权，未授权不读取数据 | `ChatView.vue`、`backend/internal/service/health_context.go`、`ai_service.go` | 已实现；双重逐次授权/拒绝/不读取已通过 Go 测试 |
+| R11 | AI 运动建议 | 结合运动配置与授权数据生成建议草案 | `ChatView.vue`、`backend/internal/service/sport_advice.go` | 已实现；授权、草案、确认保存已通过 API 冒烟与 Go DB 测试 |
 | R12 | 引用来源与无依据提示 | 回答可核对，资料不足不编造 | `SourceCitation.vue`、`backend/internal/service/ai_service.go` | 已实现 |
 | R13 | 个人资料与密码 | 管理账号信息与登录安全 | `frontend/src/views/settings/SettingsView.vue`、`backend/internal/service/user_service.go`、`auth_service.go` | 已实现 |
 | R14 | 认证、权限与用户隔离 | 身份来自 JWT，数据按用户隔离 | `backend/internal/middleware/auth.go`、`backend/internal/handler/*`、`backend/internal/repository/*` | 已实现（后端）；管理员前端未实现 |
@@ -135,7 +145,7 @@
 | --- | --- | --- |
 | 安全 | 身份必须来自可信认证上下文，禁止用请求体 UID 决定数据归属 | JWT 中间件解析 `uid` 并写入请求上下文；所有个人数据查询按该 UID 过滤 |
 | 隔离 | 档案、记录、运动建议、AI 会话按用户隔离 | 服务层与仓储层均带用户范围条件；跨用户访问返回无权限/不存在 |
-| 隐私 | 个人健康数据不进入公共知识库；AI 个人咨询需逐次授权 | 未授权时只返回所需数据类别，不读取数据；会话历史对个人问题正文与结果做脱敏 |
+| 隐私 | 个人健康数据不进入公共知识库；AI 个人咨询需读取与第三方处理双重逐次授权 | 任一项未授权时不读取、不发送；会话历史对个人问题正文与结果做脱敏 |
 | 可维护 | 后端分层清晰，DTO 与实体分离，迁移可追踪 | `router → handler → service → repository`；`model/entity` 只做表映射；schema 只由 migrations 演进 |
 | 可部署 | 支持 Docker Compose 六服务部署与本地分离开发 | MySQL、Redis、migrate、api、rag、web 六个服务；RAG 不对外暴露端口 |
 | 可靠性 | 关键依赖失败时行为明确，不静默吞错 | `/healthz` 检查 Redis；RAG 检索失败返回明确错误；前端各区块有加载、失败重试和空状态 |
@@ -158,11 +168,11 @@
 | R04 | `/dashboard` | `/health/summary`、`/health/trends` | 已实现；趋势数据不足时显示空状态 |
 | R05 | `/sport/config` | `sport_user_config` | 已实现并验证整体替换与校验 |
 | R06 | `/sport/advice` | `sport-risk-v1`、`sport-plan-v1` | 已实现；两阶段授权与数据不足场景已验证 |
-| R07 | `/sport/history`、`/sport/history/:id` | `sport_recommendation`、草案生命周期 | 历史与详情已验证；确认保存未端到端验证 |
+| R07 | `/sport/history`、`/sport/history/:id` | `sport_recommendation`、草案生命周期 | 历史、详情、草案确认保存已通过 API 冒烟与 Go DB 集成测试 |
 | R08 | `/sport/library` | 运动字典表 | 已实现并在桌面/移动端检查 |
-| R09 | `/ai/chat` | RAG 检索 + `ai_agent_service` | 前端链路已实现；真实回答与引用 NOT VERIFIED |
-| R10 | `/ai/chat` 授权面板 | `health_context`、`ai_agent_service` | 授权/拒绝/不读取交互已验证；成功回答 NOT VERIFIED |
-| R11 | `/ai/chat` 运动建议卡 | `sport_advice`、草案确认接口 | 授权与草案展示已实现；保存链路 NOT VERIFIED |
+| R09 | `/ai/chat` | `/ai/offline/chat` + 本地 RAG、模板答案、引用与拒答 | 本阶段 Go 全量测试通过；真实 RAG 服务运行未验证 |
+| R10 | `/ai/chat` 授权面板 | `health_context`、`ai_agent_service` | 授权/拒绝/不读取交互与双重逐次授权已通过 Go 测试 |
+| R11 | `/ai/chat` 运动建议卡 | `sport_advice`、草案确认接口 | 授权、草案、确认保存链路已通过 API 冒烟与 Go DB 测试 |
 | R12 | `/ai/chat` 引用卡片 | `SourceCitation.vue`、引用校验 | 组件与无依据提示已实现 |
 | R13 | `/settings` | `/auth/password`、`/users/profile` | 已实现并验证表单校验与改密后重新登录 |
 | R14 | 无管理员前端 | JWT、RBAC、用户范围过滤 | 后端实现；管理员接口无前端 |
@@ -186,9 +196,9 @@
 
 - 不提供医疗诊断、处方或治疗建议。
 - 不做自动读取全部健康历史的「全知型」AI 助手。
-- 不接入 DeepSeek 之外的第三方 AI 供应商，不提供多供应商切换或自带 Key（BYOK）。
-- 本期不提供管理员前端、注册页面、原生移动 App 或可穿戴设备直连。
-- 不承诺知识问答的医学准确性或检索相关性门控已达标；PHASE16 的相关性门控仍为 BLOCKED。
+- 不接入第三方 AI 供应商，不提供远程模型切换或自带 Key（BYOK）。
+- 本期不提供管理员前端、原生移动 App 或可穿戴设备直连；注册页已提供。
+- 不承诺知识问答的医学准确性；相关性门控已在当前 5 文档/18 切片语料上实测校准（PHASE16-FINAL/FINAL-DELIVERY），但语料或模型变化后需重新校准。
 - 不把历史阶段的局部 PASS 扩展为整个项目的最终验收 PASS。
 
 ---
@@ -199,7 +209,8 @@
 
 | 页面 | 路由 | 主要功能 | 登录要求 |
 | --- | --- | --- | --- |
-| 登录 | `/login` | 账号密码登录、登录后跳转 | 否 |
+| 登录 | `/login` | 账号密码登录、登录后跳转、注册入口 | 否 |
+| 注册 | `/register` | 自助注册（默认 user 角色），成功后返回登录 | 否 |
 | 健康总览 | `/dashboard` | 最近指标、趋势、运动概览、最近记录、AI 助手入口 | 是 |
 | 健康档案 | `/health/profile?tab=profile` | 最近指标、档案信息、编辑档案、指标趋势 | 是 |
 | 健康记录 | `/health/profile?tab=records` | 记录筛选、分页、新增、编辑、删除、详情抽屉 | 是 |
@@ -209,13 +220,13 @@
 | 建议历史 | `/sport/history` | 已确认建议列表与分页 | 是 |
 | 建议详情 | `/sport/history/:id` | 只读历史快照：风险、配置、健康快照、规则版本与安全提示 | 是 |
 | 运动知识库 | `/sport/library` | 运动类型、运动知识、疾病注意事项三个标签页 | 是 |
-| AI 健康助手 | `/ai/chat` | 知识问答、个人健康咨询、运动建议、引用来源、授权面板 | 是 |
+| 问安 | `/ai/chat` | 本地离线知识问答、个人健康意图与运动建议兼容入口、引用来源、授权面板、历史会话；Provider 固定 Mock，不调用远程模型 | 是 |
 | 个人设置 | `/settings` | 个人资料、修改密码、账号信息、数据授权与隐私说明 | 是 |
 | 404 | `/:pathMatch(.*)*` | 未匹配路由提示与返回入口 | 否 |
 
 说明：
 
-- 前端没有「管理员后台」和「注册」页面；后端对应 API 存在，但未做前端入口。
+- 前端没有「管理员后台」页面（后端 API 存在）；「注册」页面已由 PHASE 29 补齐。
 - 个人健康咨询与运动建议的授权面板都在当前对话/当前生成流程内生效，不做长期授权。
 
 ---
@@ -234,7 +245,7 @@
    ├──> [Redis 7]：登录失败限流、JWT 白名单、通用限流
    ├──> [rag: FastAPI :18082]：知识库解析/分块/索引/检索（不对外暴露）
    │        └── 内部回调 /internal/v1/knowledge/* ──> api
-   └──> DeepSeek API（仅授权目标：deepseek / deepseek-flash / https://api.deepseek.com）
+   └──> LLM Provider 工厂固定为本地 Mock；问安离线问答走本地 RAG 与模板，不调用外部模型
 ```
 
 ### 9.1 部署依赖关系
@@ -290,7 +301,7 @@ web ──depends_on────────────────────
 - 向量模型：`BAAI/bge-small-zh-v1.5`（ONNX，512 维，余弦相似度按 L2 归一化 + IndexFlatIP 实现）；可选重排模型 `bge-reranker-base`（ONNX）。
 - 索引目录：`rag/data/indexes/public/<indexVersionId>/{faiss.index,bm25.index,id_map.json,manifest.json}`；manifest 的 checksum 覆盖索引产物，同一 scope 最多一个 active 版本。
 - 知识库元数据（文档、分块、索引版本）由 Go 后端通过内部接口持久化；RAG 只负责加工和检索。
-- Rerank 默认关闭；Go 端在 Rerank 失败时回退到 RRF，并标记 `degraded=true`。
+- Rerank 默认关闭；Go 端在 Rerank 失败时回退到 RRF，并标记 `degraded=true`。PHASE 29 受控对比后决定保持关闭（Top-1 0.8636→1.0，但延迟 22.6ms→2125ms、冷启动 7.75s）。
 - 模型与索引文件不打包进镜像，部署时以只读方式挂载宿主机目录。
 
 #### RAG 内部令牌方向
@@ -304,18 +315,12 @@ web ──depends_on────────────────────
 
 Docker Compose 已按上表映射：`api.AIH_INTERNAL_TOKEN=${RAG_GO_INTERNAL_TOKEN}`、`api.AIH_RAG_INTERNAL_TOKEN=${RAG_INTERNAL_TOKEN}`、`rag.RAG_INTERNAL_TOKEN=${RAG_INTERNAL_TOKEN}`、`rag.RAG_GO_INTERNAL_TOKEN=${RAG_GO_INTERNAL_TOKEN}`。本地单机启动时可以分别配置两对相同值，但仍应按方向成对设置，而不是让两端复用同一个值。
 
-### 10.4 DeepSeek 接入与调用预算
+### 10.4 问安离线实现与保留的内部治理结构
 
-- 项目只允许 DeepSeek 作为真实 AI 供应商；`mock` 仅用于离线开发与测试，不是供应商选项。
-- 配置代码中存在 `deepseek` 的默认 preset（`https://api.deepseek.com/v1`、`deepseek-chat`），但生产运行的目标白名单是固定三元组：`provider=deepseek`、`model=deepseek-flash`、`base_url=https://api.deepseek.com`。生产启用真实 Provider 时必须显式配置到该三元组，否则启动失败；`mock` 与显式关闭 AI 的场景豁免。
-- 真实 API Key 只允许通过环境变量 `AIH_AI_API_KEY` 注入，禁止写入配置文件、仓库、报告或日志。旧变量名 `AIH_LLM_API_KEY` 仅做兼容回退，并会打印弃用告警。
-- 非 `mock` 且未配置 Key 时默认拒绝启动；`AIH_AI_ALLOW_NO_KEY=1` 只豁免启动期检查，不表示没有 Key 也能完成真实调用。
-- 调用预算为三级固定上限，检查顺序为 L2 → L3 → L4：
-  - L2：每用户每日 10 次；
-  - L3：系统每日 200 次；
-  - L4：系统生命周期累计 200 次，达到后拒绝后续调用。
-- 预算日界时区为 Asia/Shanghai（固定 +08:00，无夏令时）；账本路径由 `AIH_AI_CALLCOUNTER_PATH` 指定。`AIH_AI_CALLCOUNTER_LIMIT` 已停用，出现该变量会拒绝启动。
-- 真实 DeepSeek 调用尚未完成运行时验收，当前默认 `provider=mock`，不需要外部 Key。
+- 问安知识问答调用本地 RAG 检索，再由规则/模板组织答案；没有可达的外部大模型调用入口，也不读取模型 API Key。
+- Provider 工厂固定返回本地 Mock。该实现不代表存在面向用户的“在线咨询”服务。
+- Migration 7、`sys_user.online_deepseek_used` 历史字段及内部调用计数治理结构予以保留；它们不是当前在线额度功能，也不参与问安离线问答。历史结构未在本阶段修改。
+- Compose 静态 Mock 门禁说明见 [MOCK-DEPLOYMENT.md](deploy/MOCK-DEPLOYMENT.md)；该门禁验证配置边界，不等于部署运行验收。
 
 ### 10.5 混合检索与引用
 
@@ -323,9 +328,9 @@ Docker Compose 已按上表映射：`api.AIH_INTERNAL_TOKEN=${RAG_GO_INTERNAL_TO
 
 1. 意图分类为 `KNOWLEDGE_QA`。
 2. 调用 RAG 混合检索（FAISS 向量 + BM25，RRF 融合；可选 Rerank）。
-3. 用检索到的知识片段构建上下文并生成回答。
-4. 校验回答中的引用只能来自本次检索片段，且来源链接只保留 http(s) 地址。
-5. 返回引用列表、检索统计、模型信息与安全提示。
+3. 对检索证据执行相关性门控并由 Go 回表校验文档、切片和来源。
+4. 使用规则/模板组织证据要点、引用和安全提示；引用只来自本轮检索并通过校验的片段。
+5. 返回回答、引用、拒答状态及必要的检索信息，不调用生成模型。
 
 意图分类另有兜底取值 `CLARIFY`，它不属于独立业务能力：问题为空或只是泛化请求（如「帮我看看」「怎么办」）时，后端直接返回 `needsClarification=true` 和固定提示语，不调用模型，也不产生模型调用计量；个人健康咨询在无法判定所需指标类别时同样返回 `needsClarification`，但提示语不同。
 
@@ -333,8 +338,8 @@ Docker Compose 已按上表映射：`api.AIH_INTERNAL_TOKEN=${RAG_GO_INTERNAL_TO
 
 - RAG 不可用或检索报错时，知识问答返回明确失败，不编造回答或引用；急症安全兜底路径除外。
 - 检索为空时返回「资料不足/未找到依据」的回答模式（`no_evidence`），不生成无依据内容。
-- 模型输出结构不合规时按配置重试；仍失败则返回失败，不静默吞错。
-- PHASE16 的检索相关性门控仍为 **BLOCKED**：当前没有经过验证的相关性阈值，不能声称知识问答质量或引用有效性已经达标。
+- 本地检索或证据校验失败时明确返回失败，不以模型补答，也不伪造引用。
+- 检索相关性门控已在 PHASE16-FINAL/FINAL-DELIVERY 实施并在当时 5 文档/18 切片上实测校准；语料或模型变化后必须重新校准，不能把当时阈值外推为通用结论。当前实现固定 Mock，不调用远程模型。
 
 ### 10.6 个人健康数据逐次授权
 
@@ -342,13 +347,16 @@ Docker Compose 已按上表映射：`api.AIH_INTERNAL_TOKEN=${RAG_GO_INTERNAL_TO
 
 个人健康咨询流程：
 
-1. 后端根据问题判断需要哪些数据类别，并返回 `dataCategories`。
-2. 如果用户本次未授权（`healthDataConsent=false`），后端只返回 `consentRequired=true` 和所需类别，**不读取**健康档案或健康记录。
-3. 用户拒绝授权时，前端只展示拒绝结果，不再发起读取请求；用户同意后，前端带 `healthDataConsent=true` 重发同一问题。
-4. 后端读取最近 90 天内与问题相关的指标；没有有效记录时返回 `dataInsufficient` 和中文说明。
-5. 读取成功后，个人问题正文与回答结果在普通会话历史中脱敏；RAG 检索只使用通用健康主题，不把个人指标拼进知识库检索。
+1. 后端根据问题判断需要哪些数据类别，并返回 `dataCategories`（只是类别名，不含数值）。
+2. 本次咨询需要**两项独立授权**：`healthDataConsent`（读取）与 `healthThirdPartyConsent`（接口保留的第三方处理授权字段）。任一项不为 `true` 时，后端返回 `consentRequired=true` 和 `consentMissing`，**既不读取**健康档案/健康记录，**也不发送**任何个人健康数据。当前 Provider 固定为本地 Mock，不调用第三方模型。
+3. 用户拒绝时，前端只展示拒绝结果，不再发起读取请求；两项都同意后，前端带两个授权字段重发同一问题。
+4. 后端只读取最近 90 天内、当前问题涉及的必要指标（身高、体重、血糖、收缩压、舒张压、心率、睡眠时长中的子集）；病史与过敏史不在范围内；没有有效记录时返回 `dataInsufficient`。
+5. 授权后的本地业务处理只读取这些必要指标；当前不把个人健康数据发送至外部模型。
+6. 读取成功后，个人问题正文与回答结果在普通会话历史中脱敏；RAG 检索只使用通用健康主题，不把个人指标拼进知识库检索。
+7. 授权仅对本次请求有效：不落库、不跨请求复用，也不会因为上一轮同意而默认下一次同意。
+8. 撤回边界：用户可以停止后续授权读取与处理。当前实现没有 DeepSeek 或其他远程模型调用路径。
 
-运动建议流程使用同样的两阶段授权：未授权时只返回固定的三类数据类别，不读取运动配置、健康档案或健康记录；同意后才执行风险分析。前端授权面板不能替代后端校验，直接调用接口时不带授权参数仍不会读取数据。
+运动建议流程使用同样的两阶段授权（本地规则处理只使用必要配置与风险数据）：未授权时只返回固定的三类数据类别，不读取运动配置、健康档案或健康记录；同意后才执行风险分析。前端授权面板不能替代后端校验，直接调用接口时不带授权参数仍不会读取数据。
 
 ### 10.7 运动风险规则与草案确认
 
@@ -443,7 +451,7 @@ Docker Compose 已按上表映射：`api.AIH_INTERNAL_TOKEN=${RAG_GO_INTERNAL_TO
 - 知识库分为文档、分块、索引版本三张表；同一 scope 最多一个 active 索引版本。
 - 软删除只用于三张表：`sys_user`、`ai_conversation`、`knowledge_document`；其余业务表不加 `deleted_at`。
 - 主键使用 `BIGINT UNSIGNED`，Go 侧按字符串输出 ID，避免 JavaScript 数值精度丢失；金额/健康数值使用 `decimal.Decimal`，禁止 float。
-- 时间统一按 UTC 存储；预算日界等业务规则单独使用固定 +08:00 时区计算。
+- 时间统一按 UTC 存储。
 
 ### 12.3 演示数据
 
@@ -473,7 +481,7 @@ ai_health/
 │   │   ├── model/entity/          # 表映射
 │   │   ├── dto/                   # 请求/响应 DTO
 │   │   ├── middleware/            # 认证、内部令牌、限流等
-│   │   ├── ai/                    # LLM 客户端与调用预算
+│   │   ├── ai/                    # LLM 客户端
 │   │   ├── rag/                   # RAG 客户端
 │   │   └── pkg/                   # 通用工具与错误码
 │   ├── migrations/                # golang-migrate 版本脚本
@@ -567,17 +575,11 @@ ai_health/
 | `AIH_REDIS_ADDR` | Redis 地址 | 默认 `127.0.0.1:6379` |
 | `AIH_REDIS_PASSWORD` | Redis 密码 | 默认空 |
 | `AIH_JWT_SECRET` | JWT 签名密钥 | 生产必须提供，长度至少 32 字节 |
-| `AIH_AI_PROVIDER` | AI 供应商 | 默认 `mock`；真实供应商只允许 `deepseek` |
-| `AIH_AI_API_KEY` | DeepSeek API Key | 仅环境变量注入；非 mock 且缺失时拒绝启动 |
-| `AIH_AI_BASE_URL` | AI 接口地址 | 生产授权目标固定为 `https://api.deepseek.com` |
-| `AIH_AI_MODEL` | 模型名 | 生产授权目标固定为 `deepseek-flash` |
 | `AIH_AI_ENABLED` | 是否启用 AI | 默认启用 |
-| `AIH_AI_ALLOW_NO_KEY` | 启动期无 Key 豁免 | `1` 仅豁免启动检查 |
 | `AIH_INTERNAL_TOKEN` | Go 校验 RAG 回调的内部令牌 | 与 RAG 的 `RAG_GO_INTERNAL_TOKEN` 相同 |
 | `AIH_RAG_BASE_URL` | RAG 服务地址 | 默认 `http://127.0.0.1:18082` |
 | `AIH_RAG_INTERNAL_TOKEN` | Go 调用 RAG 的内部令牌 | 与 RAG 的 `RAG_INTERNAL_TOKEN` 相同 |
 | `AIH_RAG_RERANK_ENABLED` | 是否启用 Rerank | 默认关闭 |
-| `AIH_AI_CALLCOUNTER_PATH` | 调用预算账本路径 | 需要可写的持久化路径 |
 
 `AIH_AI_CALLCOUNTER_LIMIT` 已停用；设置该变量会导致启动失败，请勿使用。
 
@@ -613,7 +615,7 @@ ai_health/
 ### 16.5 密钥与配置安全
 
 - 仓库中的 `backend/configs/config.yaml` 和 `deploy/.env.example` 只保留空值或占位值，不包含真实密钥。
-- 真实 API Key、JWT Secret、数据库密码、RAG 内部令牌只放在本地环境变量或未提交的 `deploy/.env` 中。
+- JWT Secret、数据库凭证、RAG 内部令牌只放在本机 Secret 文件或部署环境中；问安不使用模型 API Key。
 - 不要把 `.env`、密钥、证书或健康数据写进报告、日志、截图或 README。
 
 ---
@@ -634,7 +636,6 @@ go run ./cmd/migrate -path migrations -database "mysql://root:your_password@tcp(
 export AIH_MYSQL_DSN="root:your_password@tcp(127.0.0.1:3306)/ai_health?charset=utf8mb4&parseTime=True&loc=UTC"
 export AIH_JWT_SECRET="replace-with-at-least-32-bytes"
 export AIH_REDIS_ADDR="127.0.0.1:6379"
-export AIH_AI_PROVIDER="mock"
 go run ./cmd/api
 
 # 3. 启动前端（另开终端；默认 5173，/api 代理到 8080）
@@ -645,7 +646,7 @@ npm run dev
 
 Windows PowerShell 将 `export` 换成 `$env:NAME="..."` 即可。
 
-登录账号：前端没有注册页。开发环境可以：
+登录账号：前端提供注册页 `/register`（PHASE 29）。开发环境也可以：
 
 - 使用 `backend/cmd/seed` 生成演示用户（库名需以 `_dev` 或 `_demo` 结尾）；或
 - 调用 `POST /api/v1/auth/register` 注册（后端默认绑定 `user` 角色），注册后即可登录。
@@ -683,16 +684,46 @@ export AIH_RAG_BASE_URL="http://127.0.0.1:18082"
 
 两对令牌必须按方向配对；本地可分别取相同值，但不要混用方向。RAG 未启动时后端仍可运行，只是知识问答会返回明确的检索失败。
 
-### 17.3 Docker Compose 全栈启动
+三个容易踩的点：
+
+- **端口必须是 18082**。`backend/configs/config.yaml` 的 `rag.base_url` 固定指向 `http://127.0.0.1:18082`；写成 1808 之类的其他端口时，后端连不上，问安返回 503（业务码 70008/60002），而 RAG 自己的日志里看不到任何请求。
+- **PowerShell 的 `$env:` 只对当前窗口有效**。新开终端要重新设置 `RAG_INTERNAL_TOKEN`；两对令牌必须与后端一一对应（`RAG_INTERNAL_TOKEN` ↔ `AIH_RAG_INTERNAL_TOKEN`，`RAG_GO_INTERNAL_TOKEN` ↔ `AIH_INTERNAL_TOKEN`）。
+- **RAG → Go 的内部回调不走系统代理**。`rag/app/clients/go_client.py` 用 `httpx.Client(trust_env=False)` 显式关闭代理继承；本机开着全局代理（例如 `127.0.0.1:7897`）时，这一行是必需的，改成默认值会让回调被代理拦截成 502。
+
+### 17.3 知识库入库与索引构建（问安可用性的前置条件）
+
+问安只回答「已审核 + 进入 active 索引」的公共知识；没有索引时任何问题都会走"资料不足"拒答。
+
+```bash
+# 1. 导入公共语料（示例：基础语料 + 2026-12-01 扩展语料，均在同一张库上执行）
+mysql -uroot -p ai_health_dev < deploy/knowledge/real-corpus-seed.sql
+mysql -uroot -p ai_health_dev < deploy/knowledge/corpus-expansion-2026-12-01.sql
+
+# 2. 重建并激活索引：RAG 调 Go 创建版本 → 拉合格切片 → 建 FAISS+BM25 → 回写 → 激活
+curl -X POST http://127.0.0.1:18082/internal/v1/index/build \
+  -H "X-Internal-Token: $env:RAG_INTERNAL_TOKEN"
+
+# 3. 校验当前 active 版本
+curl "http://127.0.0.1:8080/internal/v1/knowledge/index/versions/active?scope=public" \
+  -H "X-Internal-Token: $env:AIH_INTERNAL_TOKEN"
+```
+
+- 进索引的切片必须同时满足：`chunk.status=active`、`chunk.document_version=document.version`、文档 `status=active`、`review_status=approved`、`visibility=public`、`owner_user_id IS NULL`。
+- 每次构建都会生成新版本号并自动激活，旧版本转 `retired`；索引目录 `rag/data/indexes/public/<版本号>/` 保留不删。
+- 只有 FAISS、没有 `bm25.index` 的旧版本（Step 3B 之前）仍可用，但会降级为纯向量检索，相关性门控的灰区 `[0.55,0.58)` 不再放行，稍微换个问法就容易落到"资料不足"。
+- Docker 部署时索引目录以读写方式挂载，容器内可直接执行第 2 步；若坚持只读挂载，必须在宿主机先建好索引再启动容器。
+
+### 17.4 Docker Compose 全栈启动
 
 ```bash
 # 1. 准备部署环境变量（不要提交 deploy/.env）
 cp deploy/.env.example deploy/.env
 # 至少设置：MySQL 密码、JWT_SECRET（>=32 字节）、
 # RAG_INTERNAL_TOKEN、RAG_GO_INTERNAL_TOKEN（两个不同的随机值），
-# 以及 AI_PROVIDER（离线用 mock；真实 DeepSeek 需额外授权和 Key）
+# Compose API 固定使用本地 Mock Provider，不需要模型 Key。
 
-# 2. 准备 RAG 模型与索引（位于 rag/data/models、rag/data/indexes）
+# 2. 准备 RAG 模型（rag/data/models）；索引可在容器启动后按 17.3 重建
+#    （rag/data/indexes 以读写方式挂载，容器内可直接构建）
 
 # 3. 构建并启动六个服务
 docker compose -f deploy/docker-compose.yml up -d --build
@@ -708,15 +739,18 @@ docker compose -f deploy/docker-compose.yml logs -f api
 
 - 没有 active 知识库索引时，知识问答不可用；需要先准备文档并构建、激活索引。
 - 缺少任一 RAG 内部令牌时 Compose 会直接失败，这是预期行为。
-- 真实 DeepSeek 调用需要有效 Key 与独立授权；默认 `provider=mock` 不会访问外部模型。
+- 问安使用本地 RAG 与模板回答；当前部署不会访问外部模型。
 
-### 17.4 常见问题
+### 17.5 常见问题
 
 | 现象 | 排查方向 |
 | --- | --- |
 | 后端启动失败，提示 JWT 密钥不足 | `AIH_JWT_SECRET` 至少 32 字节 |
 | `/healthz` 返回 503 | Redis 未启动或不可连接 |
-| 登录返回「尝试次数过多」 | 本地 Redis 中登录失败计数未过期；只清理由本次开发产生的计数键 |
+| 登录返回「尝试次数过多」 | 登录失败计数按客户端 IP 记在 Redis（`aihealth:login:fail:<ip>`）；清掉本次开发产生的计数键，或静默等待 15 分钟 |
+| 问安返回 503 / 业务码 70008 | RAG 未启动、端口不是 18082、内部令牌不匹配；先看 RAG 日志里有没有收到 `POST /internal/v1/retrieval/hybrid` |
+| 问安总是回答「资料不足」 | 没有 active 索引，或问题超出知识库主题；按 17.3 入库并重建索引 |
+| 知识库有文档但检索不到 | 文档或切片不满足 17.3 的过滤条件，或 active 版本仍指向旧索引 |
 | 知识问答失败 | RAG 服务未启动、内部令牌不匹配、索引未激活或索引校验和异常 |
 | 运动建议提示数据不足 | 没有运动配置或没有最近 90 天相关健康数据；按页面提示先完善配置/记录 |
 | 草案确认保存失败 | 数据库未应用 `000006_sport_recommendation_draft` 迁移 |
@@ -756,27 +790,35 @@ python -m pytest
 
 | 阶段 | 结论 | 范围与说明 |
 | --- | --- | --- |
-| PHASE16 | **BLOCKED** | 检索评分依据不足、缺少经验证的相关性阈值；未修改代码 |
+| FINAL-DELIVERY-FINAL（2026-11-30） | **CONDITIONAL PASS** | 源码/迁移/文档口径统一；答辩 PPTX/PDF 已按离线口径重制为 16 页并核验文本与页面；Go 与前端自动化通过。浏览器交互、活动 RAG、Python 测试、数据库/容器运行态仍为 NOT VERIFIED |
+| UX-03（2026-11-30） | CONDITIONAL PASS | Go/前端自动化通过；页面交互、活动 RAG 未验证，详见 UX-03 报告 |
+| CLEANUP-01/02（2026-11-30） | CONDITIONAL PASS | 在线额度运行链路移除；历史 Migration/字段与旧镜像保留 |
+| PHASE16 | **BLOCKED**（历史） | 检索评分依据不足、缺少经验证的相关性阈值；已被 PHASE16-R1/FINAL-DELIVERY 的实测门控取代 |
+| PHASE16-FINAL | CONDITIONAL PASS | 5 文档/18 切片、血脂文档、双通道门控、docKey 与引用测试；RAG 镜像待后续同步 |
+| FINAL-DELIVERY | CONDITIONAL PASS | RAG p16final、19 表 GORM 测试修复、六服务与核心业务验收；Web 旧镜像、真实 DeepSeek/Rerank 未验证 |
 | PHASE25-R1 | CONDITIONAL PASS | `aihealth-rag:p25` 构建成功；G1 镜像缓存卫生发现问题（`__pycache__` 未排除），G2 `.env` 类文件扫描 NOT VERIFIED |
 | PHASE26 | PASS（范围自限） | G1 静态修复与 G2 路径级扫描完成；未重建镜像，结论仅限该范围 |
 | PHASE26-R1 | CONDITIONAL PASS | `p26` 构建成功、`/app` 缓存清理通过；全镜像字面零缓存未满足 |
 | PHASE27 | CONDITIONAL PASS | 13 个页面、三视口 71 张截图、控制台 0 error；AI 成功回答与引用 NOT VERIFIED；运动草案确认保存 NOT VERIFIED；移动端记录表卡片内横滚 |
-| PHASE28 | PASS | FAISS + BM25 + RRF、12 个真实索引只读加载、legacy 降级修复、171 项测试通过 |
-| PHASE29 | CONDITIONAL PASS | `aihealth-rag:p26` 真实启动、12 索引加载、Hybrid/vector 真实 HTTP；legacy 降级、生产内部 Token、真实 Go API 联调未完成 |
-| PHASE30 | CONDITIONAL PASS | 六服务真实启动、迁移真实执行、Go API 与 RAG 真实联调、Web nginx 代理、持久化重启；生产内部 Token、真实语料、真实 DeepSeek、Rerank 启用未验证 |
+| PHASE28（历史 RAG 索引阶段） | PASS | FAISS + BM25 + RRF、12 个真实索引只读加载、legacy 降级修复、171 项测试通过 |
+| PHASE 28（FINAL-DELIVERY closure） | CONDITIONAL PASS | Web p28 源码同步与 Playwright 六页面通过；临时缓存/2 个无引用项目镜像清理；DeepSeek 前置检查完成但未执行真实调用；详见 `docs/phase-28-final-delivery-closure-2026-11-28.md` |
+| PHASE 29（FINAL GAP CLOSURE） | CONDITIONAL PASS | 真实 DeepSeek 前置核查 BLOCKED（0 次调用）；Rerank 实测后 KEEP_DISABLED；注册页与 AI 历史会话 UI 补齐；4 篇知识文档来源 UNVERIFIED；Go/Python/前端/Mock Gate/Docker 全栈回归通过；详见 `docs/phase-29-final-gap-closure-2026-11-28.md` |
+| PHASE29（历史 RAG 启动编号） | CONDITIONAL PASS | `aihealth-rag:p26` 真实启动、12 索引加载、Hybrid/vector 真实 HTTP；legacy 降级、生产内部 Token、真实 Go API 联调未完成 |
+| PHASE 30（历史快照） | PASS（范围自限） | 当时包含在线额度的阶段实现；其在线咨询功能已由后续离线化清理移除，报告仅保留历史证据 |
+| PHASE30（历史 RAG 启动编号） | CONDITIONAL PASS | 六服务真实启动、迁移真实执行、Go API 与 RAG 真实联调、Web nginx 代理、持久化重启；生产内部 Token、真实语料、真实 DeepSeek、Rerank 启用未验证 |
 
-整体状态：**未最终验收（NOT FINALLY ACCEPTED）**。历史阶段的局部 PASS 不能推断为当前整体 PASS；每个结论只在其报告基线和范围内成立。
+当前整体状态为 **CONDITIONAL PASS（最终交付整理）**：以 [FINAL-DELIVERY-FINAL 报告](docs/final-delivery-final-2026-11-30.md) 为准。主体交付完整且口径一致；浏览器交互、活动 RAG、Python 测试、数据库/容器运行态仍为 NOT VERIFIED。PHASE30 及此前的 PASS/运行态结果均为对应历史基线证据，不代表当前部署状态；在线咨询现已移除。
 
 ### 18.3 NOT VERIFIED 清单
 
 以下事项没有在当前仓库证据中被验证，后续不得写成已完成：
 
-1. 真实 DeepSeek 调用：没有使用真实 Key 完成端到端问答，也没有验证真实模型输出质量。
+1. 远程模型调用已由 PHASE35 移除；当前系统没有 DeepSeek 在线调用验收路径。
 2. 生产环境内部 Token：Go 与 RAG 两个方向的真实生产令牌未验证。
-3. Rerank 启用路径：默认关闭，启用后的效果与失败回退未完成端到端验证。
-4. 知识问答质量与引用有效性：PHASE16 相关性门控 BLOCKED；PHASE27 中 active 索引校验和不一致，AI 成功回答与引用展示未能验证。
-5. 运动草案确认保存链路：现有测试库未应用 `000006` 迁移，确认保存到正式历史未完成端到端验证。
-6. 管理员前端与注册页面：后端接口存在，但前端没有实现。
+3. Rerank 启用路径：默认关闭（PHASE 29 已做受控对比并决定保持关闭）；启用后的端到端效果与并发降级仍未验证。
+4. Python RAG 测试：最后可引用的 187 项通过结果来自 2026-11-28 历史基线；本次最终交付复核未重跑，当前代码上的 Python 测试状态为 NOT VERIFIED。
+5. 运动草案确认保存链路：已通过 API 冒烟与 Go DB 集成测试；历史测试库 schema 恢复问题已在 FINAL-DELIVERY 修复。
+6. 管理员前端：后端接口存在，但前端没有实现；注册页面与 AI 历史会话 UI 已于 PHASE 29 补齐。
 7. 移动端记录表：当前在卡片内横向滚动，未做到完整无横滚展示。
 8. 平板部分页面的单独视觉验收：PHASE27 覆盖了主要页面，但未对每个页面单独截图验证。
 9. Redis DB1 测试隔离运行时：需要外部 YAML，当前未验证。
@@ -791,12 +833,13 @@ python -m pytest
 ### 19.1 已知限制
 
 1. 知识问答依赖 RAG 服务与 active 索引；没有可用索引时无法回答知识问题。
-2. 真实 DeepSeek 调用尚未验收；默认离线 mock 只用于开发演示，不代表真实模型效果。
-3. PHASE16 相关性门控为 BLOCKED，当前不承诺检索相关性阈值。
-4. Rerank 默认关闭，启用路径未验证。
-5. 生产环境内部 Token 未验证；部署时必须自行生成并保护两个方向的令牌。
-6. 没有管理员前端，也没有注册页面；账号开通依赖管理员或开发 seed。
-7. 运动草案确认保存的完整链路在当前测试库未验证。
+2. 远程模型调用能力已在 PHASE35 移除；当前 API Provider 固定为本地 Mock，问安默认知识问答走离线 RAG。
+3. 相关性门控已实施并在当前 5 文档/18 切片上实测（34 条校准 0 误杀/0 误放行）；语料或模型变化后必须重新校准，阈值不是通用结论。
+4. Rerank 默认关闭；PHASE 29 对比显示 Top-1 提升 3/22 但延迟约 94×，决定 KEEP_DISABLED。
+5. 生产环境内部 Token 已通过只读文件注入并用于 API↔RAG 实际通信，但尚未做外部 KMS 托管；部署时必须自行生成并保护两个方向的令牌。
+6. 没有管理员前端；注册页已提供（PHASE 29），账号开通也可依赖管理员或开发 seed。
+6.1 PHASE 30 未执行物理断网隔离（避免破坏 Docker 内部 DNS）；离线路径以“无 Provider 调用、无预算增量、无在线额度变化”的代码与运行态证据验证，物理断网属于 NOT_VERIFIED。
+7. 运动草案确认保存已通过 API 冒烟与 Go DB 集成测试；前端确认按钮的浏览器自动化仅验证到页面加载与登录。
 8. 移动端健康记录表在卡片内横向滚动，尚未提供完整的移动端卡片式记录展示。
 9. Redis 是硬依赖且默认未启用 AUTH；生产网络隔离与访问控制需要另行设计。
 10. 单机 Compose 部署没有高可用、TLS、自动备份和监控告警。
@@ -805,12 +848,12 @@ python -m pytest
 
 ### 19.2 后续方向
 
-- 在获得授权与有效 Key 后验收真实 DeepSeek 调用，记录真实输出与引用质量。
-- 建设正式的中文健康知识语料与索引，补齐检索评测，再评估 PHASE16 相关性门控。
+- 如需重新引入远程模型，须由新的阶段授权重新评估，不属于当前项目部署能力。
+- 扩充并维护真实中文健康知识语料与索引；语料变化后重新跑 34 条校准集并校准门控。
 - 验证 Rerank 启用路径、失败回退与效果。
-- 完成生产内部 Token、TLS、反向代理安全头、备份与监控。
+- 完成生产内部 Token 的 KMS 托管、TLS、反向代理安全头、备份与监控。
 - 增加管理员前端与账号开通流程，完善角色和权限管理界面。
-- 完成运动草案确认保存的端到端验证，并补齐移动端记录表方案。
+- 补齐前端草案确认按钮与 AI 问答真实回答的浏览器端到端验收，并完善移动端记录表。
 - 在不改变个人数据最小化和逐次授权语义的前提下，评估更多健康数据来源与可穿戴设备接入。
 
 ### 19.3 毕业设计说明

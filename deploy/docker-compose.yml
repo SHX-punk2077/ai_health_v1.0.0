@@ -10,18 +10,26 @@ services:
       - --collation-server=utf8mb4_0900_ai_ci
       - --default-time-zone=+08:00
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      # P2-10-R6-D：密码只经只读 secret 文件注入，不进入 environment 明文。
+      # MySQL 官方镜像原生支持 MYSQL_*_PASSWORD_FILE。
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/mysql_root_password
       MYSQL_DATABASE: ai_health
-      # 与 api 的 AIH_MYSQL_DSN 使用同一业务账号，避免应用用 root 连接。
+      # 与 api 的 mysql_dsn 使用同一业务账号，避免应用用 root 连接。
       MYSQL_USER: aihealth
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-aihealth123}
+      MYSQL_PASSWORD_FILE: /run/secrets/mysql_password
       TZ: Asia/Shanghai
+    secrets:
+      - mysql_root_password
+      - mysql_password
     ports:
       - "${MYSQL_PORT:-3306}:3306"
     volumes:
       - mysql-data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-root}"]
+      # P2-10-R6-D：免密健康检查。mysqladmin ping 在"服务可达但不允许匿名登录"
+      # 时仍返回 0，端口不可达时返回非 0；因此既能判定可用性，又不需要在
+      # Healthcheck.Test 中携带任何密码（旧写法会让 docker inspect 显示 root 密码）。
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--protocol=TCP", "--silent"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -49,12 +57,21 @@ services:
         condition: service_healthy
     volumes:
       - ../backend/migrations:/migrations:ro
+    secrets:
+      - mysql_root_password
+    # P2-10-R6-D：DSN 在容器内由 secret 文件拼装，密码不出现在 docker inspect
+    # 的 Cmd 里（旧写法把 root 密码直接写进命令行参数）。
+    #
+    # P2-10-R6-F：migrate 镜像的 Entrypoint 是 ["migrate"]，若不覆盖，
+    # command 会被拼成 "migrate sh -c ..." 而失败。这里显式用 /bin/sh -c 作为
+    # Entrypoint，command 只保留脚本本体，最终执行 "sh -c 'exec migrate ... up'"。
+    # exec 保留 migrate 的退出码（迁移失败 → 容器非 0 → api 依赖不满足，fail-closed）。
+    entrypoint: ["/bin/sh", "-c"]
     command:
-      - -path
-      - /migrations
-      - -database
-      - "mysql://root:${MYSQL_ROOT_PASSWORD:-root}@tcp(mysql:3306)/ai_health?multiStatements=true"
-      - up
+      - |
+        exec migrate -path /migrations \
+          -database "mysql://root:$$(cat /run/secrets/mysql_root_password)@tcp(mysql:3306)/ai_health?multiStatements=true" \
+          up
     restart: "no"
 
   api:
@@ -70,19 +87,22 @@ services:
         condition: service_healthy
     environment:
       AIH_SERVER_MODE: release
+      # P2-10-R6-D：敏感项改为 *_FILE 只读文件注入；值不再出现在 environment，
+      # 因此 docker inspect 不会显示 DSN / JWT / 内部令牌。
       # loc/time_zone 由 bootstrap.NewDB 强制归一到 UTC；应用不需要 multiStatements。
-      AIH_MYSQL_DSN: "aihealth:${MYSQL_PASSWORD:-aihealth123}@tcp(mysql:3306)/ai_health?charset=utf8mb4&parseTime=True&loc=UTC&timeout=5s"
+      AIH_MYSQL_DSN_FILE: "/run/secrets/mysql_dsn"
       AIH_REDIS_ADDR: "redis:6379"
-      AIH_JWT_SECRET: "${JWT_SECRET:-please-change-me-to-a-32-bytes-secret}"
-      # 国内大模型优先：AI_PROVIDER=deepseek|qwen|glm|moonshot，空的 BASE_URL/MODEL 由服务端按 provider 预置
-      AIH_AI_PROVIDER: "${AI_PROVIDER:-mock}"
-      AIH_AI_BASE_URL: "${AI_BASE_URL:-}"
-      AIH_AI_MODEL: "${AI_MODEL:-}"
-      AIH_AI_API_KEY: "${AI_API_KEY:-}"
+      AIH_JWT_SECRET_FILE: "/run/secrets/jwt_secret"
+      # AI Provider 在 API 中固定为本地 Mock；部署环境不注入模型端点或密钥。
       # Two direction-specific secrets: RAG -> Go (inbound) and Go -> RAG (outbound).
-      AIH_INTERNAL_TOKEN: "${RAG_GO_INTERNAL_TOKEN:?set RAG_GO_INTERNAL_TOKEN}"
+      AIH_INTERNAL_TOKEN_FILE: "/run/secrets/rag_go_internal_token"
       AIH_RAG_BASE_URL: "http://rag:18082"
-      AIH_RAG_INTERNAL_TOKEN: "${RAG_INTERNAL_TOKEN:?set RAG_INTERNAL_TOKEN}"
+      AIH_RAG_INTERNAL_TOKEN_FILE: "/run/secrets/rag_internal_token"
+    secrets:
+      - mysql_dsn
+      - jwt_secret
+      - rag_internal_token
+      - rag_go_internal_token
     ports:
       - "${API_PORT:-8080}:8080"
     healthcheck:
@@ -103,8 +123,9 @@ services:
     environment:
       # RAG inbound authentication (Go -> RAG) and RAG -> Go internal calls;
       # the two secrets are intentionally different and direction-specific.
-      RAG_INTERNAL_TOKEN: "${RAG_INTERNAL_TOKEN:?set RAG_INTERNAL_TOKEN}"
-      RAG_GO_INTERNAL_TOKEN: "${RAG_GO_INTERNAL_TOKEN:?set RAG_GO_INTERNAL_TOKEN}"
+      # P2-10-R6-D：改为只读文件注入，值不进入 environment。
+      RAG_INTERNAL_TOKEN_FILE: "/run/secrets/rag_internal_token"
+      RAG_GO_INTERNAL_TOKEN_FILE: "/run/secrets/rag_go_internal_token"
       RAG_GO_BASE_URL: "http://api:8080"
       RAG_INDEX_ROOT: "/app/data/indexes"
       RAG_EMBEDDING_MODEL_PATH: "/app/data/models/bge-small-zh-v1.5"
@@ -112,9 +133,14 @@ services:
       # Keep the repository's RAG rerank policy disabled; Go also defaults to false.
       RAG_RERANK_ENABLED: "false"
       RAG_RERANK_PRELOAD: "false"
+    secrets:
+      - rag_internal_token
+      - rag_go_internal_token
     volumes:
       - ../rag/data/models:/app/data/models:ro
-      - ../rag/data/indexes:/app/data/indexes:ro
+      # 索引目录必须可写：POST /internal/v1/index/build 会把 faiss/bm25/id_map/manifest
+      # 写到 RAG_INDEX_ROOT 下（见 README 17.3）。只读挂载时构建会在容器内失败。
+      - ../rag/data/indexes:/app/data/indexes
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18082/health', timeout=3).read()"]
       interval: 10s
@@ -134,6 +160,30 @@ services:
     ports:
       - "${WEB_PORT:-80}:8080"
 
+# P2-10-R6-D：密钥以只读文件形式挂载到 /run/secrets/<name>（Docker Compose secrets）。
+#
+# 宿主机密钥目录由 AIH_SECRETS_DIR 指定（必须显式设置，缺失时 compose 直接
+# fail-closed，避免"忘记准备密钥却静默用默认弱口令启动"）。目录内需包含：
+#   mysql_root_password, mysql_password, mysql_dsn, jwt_secret,
+#   rag_internal_token, rag_go_internal_token
+# 生成与权限要求见 deploy/SECRETS.md；该目录已被 .gitignore 排除。
+#
+# 注意：本地文件型 Compose secrets 只是"把密钥从 environment 移到只读文件"，
+# 不等同于外部加密密钥管理系统（Vault/KMS）；文件仍以明文存放在宿主机上。
+secrets:
+  mysql_root_password:
+    file: "${AIH_SECRETS_DIR:?set AIH_SECRETS_DIR}/mysql_root_password"
+  mysql_password:
+    file: "${AIH_SECRETS_DIR:?set AIH_SECRETS_DIR}/mysql_password"
+  mysql_dsn:
+    file: "${AIH_SECRETS_DIR:?set AIH_SECRETS_DIR}/mysql_dsn"
+  jwt_secret:
+    file: "${AIH_SECRETS_DIR:?set AIH_SECRETS_DIR}/jwt_secret"
+  rag_internal_token:
+    file: "${AIH_SECRETS_DIR:?set AIH_SECRETS_DIR}/rag_internal_token"
+  rag_go_internal_token:
+    file: "${AIH_SECRETS_DIR:?set AIH_SECRETS_DIR}/rag_go_internal_token"
 volumes:
   mysql-data:
   redis-data:
+

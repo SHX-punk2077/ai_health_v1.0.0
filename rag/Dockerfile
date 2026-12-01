@@ -15,10 +15,17 @@ RUN groupadd --gid 10001 appuser \
  && useradd --uid 10001 --gid appuser --create-home appuser
 WORKDIR /app
 COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
+# 构建期 pip 源：默认走清华镜像（与 backend/Dockerfile 的 ARG GOPROXY 同一做法）。
+# 只影响依赖下载，不进入运行时行为；可用 --build-arg PIP_INDEX_URL=... 覆盖。
+ARG PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
+RUN pip install --no-cache-dir --index-url "${PIP_INDEX_URL}" -r requirements.txt
 # Fail the image build early if the native wheels cannot load (e.g. libgomp).
 RUN python -c "import faiss, onnxruntime"
 COPY --chown=appuser:appuser app ./app
+# 运行期数据目录：模型只读挂载，索引目录可写（索引构建接口会在其中新建版本目录）。
+# 以 bind mount 挂载宿主机目录时，实际权限由宿主机决定，需保证 uid 10001 可写。
+RUN mkdir -p /app/data/models /app/data/indexes \
+ && chown -R appuser:appuser /app/data
 
 USER appuser
 EXPOSE 18082
