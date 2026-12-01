@@ -102,6 +102,8 @@ class VectorSearchRequest(BaseModel):
 class VectorHit(BaseModel):
     chunkId: str
     documentId: str
+    # 稳定业务键：评测/引用按 docKey 对齐，不依赖数据库自增 id。
+    documentKey: str = ""
     documentVersion: int
     chunkIndex: int
     contentHash: str
@@ -131,6 +133,8 @@ class HybridSearchRequest(BaseModel):
 class HybridHit(BaseModel):
     chunkId: str
     documentId: str
+    # 稳定业务键：评测/引用按 docKey 对齐，不依赖数据库自增 id。
+    documentKey: str = ""
     documentVersion: int
     chunkIndex: int
     contentHash: str
@@ -164,8 +168,9 @@ class HybridSearchResponse(BaseModel):
 
 class RerankCandidate(BaseModel):
     chunkId: str
-    # 以下三项由调用方（Go 层）传入并原样回传；仅供参考，Go 必须按 chunkId 自行校验
+    # 以下各项由调用方（Go 层）传入并原样回传；仅供参考，Go 必须按 chunkId 自行校验
     documentId: str | None = None
+    documentKey: str | None = None
     documentVersion: int | None = None
     contentHash: str | None = None
     content: str
@@ -186,6 +191,7 @@ class RerankRequest(BaseModel):
 class RerankItem(BaseModel):
     chunkId: str
     documentId: str | None = None
+    documentKey: str | None = None
     documentVersion: int | None = None
     contentHash: str | None = None
     content: str
@@ -229,6 +235,8 @@ class RerankStatusResponse(BaseModel):
 class Bm25Hit(BaseModel):
     chunkId: str
     documentId: str
+    # 稳定业务键：评测/引用按 docKey 对齐，不依赖数据库自增 id。
+    documentKey: str = ""
     documentVersion: int
     chunkIndex: int
     contentHash: str

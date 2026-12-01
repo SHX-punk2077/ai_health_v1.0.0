@@ -47,7 +47,13 @@ class GoKnowledgeClient:
         with self._client_lock:
             if self._client is None:
                 self._client = httpx.Client(
-                    timeout=self._timeout, transport=self._transport
+                    timeout=self._timeout,
+                    transport=self._transport,
+                    # 内部回调必须绕过系统代理：Windows 上常见的全局代理
+                    # （如 127.0.0.1:7897）会把 127.0.0.1 的本地回调代理成 502，
+                    # 导致检索侧误判 Go 不可用。trust_env=False 同时忽略
+                    # HTTP_PROXY/HTTPS_PROXY/ALL_PROXY 与系统代理设置。
+                    trust_env=False,
                 )
             return self._client
 

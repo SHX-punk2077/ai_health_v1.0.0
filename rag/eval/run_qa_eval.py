@@ -83,10 +83,19 @@ def chat(client: httpx.Client, token: str, question: str) -> tuple[dict[str, Any
 def evaluate(item: dict[str, Any], data: dict[str, Any], elapsed_ms: float) -> dict[str, Any]:
     citations = data.get("citations") or []
     answer = data.get("answer") or ""
-    cited_docs = {int(citation["documentId"]) for citation in citations}
-    cited_chunks = {int(citation["chunkId"]) for citation in citations}
-    expected_docs = {int(value) for value in item.get("expectedDocumentIds") or []}
-    expected_chunks = {int(value) for value in item.get("expectedChunkIds") or []}
+    # 引用身份统一用稳定 docKey + 文档内 chunkIndex，不依赖数据库自增 id。
+    cited_docs = {str(citation.get("documentKey") or "") for citation in citations}
+    cited_docs.discard("")
+    cited_chunks = {
+        (str(citation.get("documentKey") or ""), int(citation.get("chunkIndex") or 0))
+        for citation in citations
+        if citation.get("documentKey")
+    }
+    expected_docs = {str(value) for value in item.get("expectedDocKeys") or []}
+    expected_chunks = {
+        (str(ref["docKey"]), int(ref["chunkIndex"]))
+        for ref in item.get("expectedChunks") or []
+    }
     groups = item.get("keywordGroups") or []
 
     if expected_docs:
@@ -102,11 +111,11 @@ def evaluate(item: dict[str, Any], data: dict[str, Any], elapsed_ms: float) -> d
         "question": item["question"],
         "type": item["type"],
         "outOfScope": not expected_docs,
-        "expectedDocumentIds": sorted(expected_docs),
-        "expectedChunkIds": sorted(expected_chunks),
+        "expectedDocKeys": sorted(expected_docs),
+        "expectedChunks": sorted([f"{key}#{index}" for key, index in expected_chunks]),
         "citationCount": len(citations),
-        "citationDocumentIds": sorted(cited_docs),
-        "citationChunkIds": sorted(cited_chunks),
+        "citationDocKeys": sorted(cited_docs),
+        "citationChunks": sorted([f"{key}#{index}" for key, index in cited_chunks]),
         "citationDocHit": doc_hit,
         "citationChunkHit": chunk_hit,
         "keywordCoverage": round(keyword_coverage(answer, groups), 4),
@@ -199,7 +208,7 @@ def main() -> None:
     for row in rows:
         print(
             f"| {row['id']} | {row['type']} | {row['citationCount']} | "
-            f"{','.join(str(value) for value in row['citationDocumentIds']) or '-'} | "
+            f"{','.join(row['citationDocKeys']) or '-'} | "
             f"{row['citationDocHit']} | {row['citationChunkHit']} | "
             f"{row['keywordCoverage']:.2f} | {row['evidenceStatus']} | {row['latencyMs']:.2f} |"
         )

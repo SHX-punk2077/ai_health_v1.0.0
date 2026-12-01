@@ -1,0 +1,267 @@
+{
+  "version": 1,
+  "createdAt": "2026-11-28",
+  "note": "PHASE16-FINAL 相关性门控校准集：按 U3 六类样本组织；期望文档使用稳定 docKey，空数组表示应返回 no_evidence。查询在跑评测前固定，禁止看到结果后调整期望。",
+  "topK": 5,
+  "categories": {
+    "explicit": "明确相关问题",
+    "same_domain_different_topic": "同领域但不同主题",
+    "paraphrase": "表述不同但语义相同",
+    "out_of_scope": "完全域外问题",
+    "no_evidence": "缺少可靠证据的问题",
+    "confusable": "容易与其他健康指标混淆的问题"
+  },
+  "queries": [
+    {
+      "id": "c01",
+      "category": "explicit",
+      "query": "什么是高血压？",
+      "expectedDocKeys": [
+        "public-hypertension-basics"
+      ]
+    },
+    {
+      "id": "c02",
+      "category": "explicit",
+      "query": "每天吃盐多少合适？",
+      "expectedDocKeys": [
+        "public-hypertension-lifestyle"
+      ]
+    },
+    {
+      "id": "c03",
+      "category": "explicit",
+      "query": "空腹血糖多少算正常？",
+      "expectedDocKeys": [
+        "public-blood-glucose"
+      ]
+    },
+    {
+      "id": "c04",
+      "category": "explicit",
+      "query": "糖化血红蛋白代表什么？",
+      "expectedDocKeys": [
+        "public-blood-glucose"
+      ]
+    },
+    {
+      "id": "c05",
+      "category": "explicit",
+      "query": "运动时能说话但不能唱歌算什么强度？",
+      "expectedDocKeys": [
+        "public-exercise-heart-rate"
+      ]
+    },
+    {
+      "id": "c06",
+      "category": "explicit",
+      "query": "血脂四项包括哪些指标？",
+      "expectedDocKeys": [
+        "public-blood-lipid"
+      ]
+    },
+    {
+      "id": "c07",
+      "category": "explicit",
+      "query": "隐形盐藏在哪些食物里？",
+      "expectedDocKeys": [
+        "public-hypertension-lifestyle"
+      ]
+    },
+    {
+      "id": "c08",
+      "category": "same_domain_different_topic",
+      "query": "高血压是怎么分级的？",
+      "expectedDocKeys": [
+        "public-hypertension-basics"
+      ]
+    },
+    {
+      "id": "c09",
+      "category": "same_domain_different_topic",
+      "query": "低血糖有哪些表现？",
+      "expectedDocKeys": [
+        "public-blood-glucose"
+      ]
+    },
+    {
+      "id": "c10",
+      "category": "same_domain_different_topic",
+      "query": "高血压人群运动要注意什么？",
+      "expectedDocKeys": [
+        "public-exercise-heart-rate"
+      ]
+    },
+    {
+      "id": "c11",
+      "category": "same_domain_different_topic",
+      "query": "家庭血压监测怎么记录？",
+      "expectedDocKeys": [
+        "public-hypertension-lifestyle"
+      ]
+    },
+    {
+      "id": "c12",
+      "category": "same_domain_different_topic",
+      "query": "DASH饮食是什么？",
+      "expectedDocKeys": [
+        "public-hypertension-lifestyle"
+      ]
+    },
+    {
+      "id": "c13",
+      "category": "paraphrase",
+      "query": "血压高到多少算高血压？",
+      "expectedDocKeys": [
+        "public-hypertension-basics"
+      ]
+    },
+    {
+      "id": "c14",
+      "category": "paraphrase",
+      "query": "每天摄入多少食盐比较合适？",
+      "expectedDocKeys": [
+        "public-hypertension-lifestyle"
+      ]
+    },
+    {
+      "id": "c15",
+      "category": "paraphrase",
+      "query": "血糖的正常区间是多少？",
+      "expectedDocKeys": [
+        "public-blood-glucose"
+      ]
+    },
+    {
+      "id": "c16",
+      "category": "paraphrase",
+      "query": "哪些食品里含有看不见的盐？",
+      "expectedDocKeys": [
+        "public-hypertension-lifestyle"
+      ]
+    },
+    {
+      "id": "c17",
+      "category": "paraphrase",
+      "query": "血脂化验前需要饿多久？",
+      "expectedDocKeys": [
+        "public-blood-lipid"
+      ]
+    },
+    {
+      "id": "c18",
+      "category": "paraphrase",
+      "query": "坏胆固醇高有什么风险？",
+      "expectedDocKeys": [
+        "public-blood-lipid"
+      ]
+    },
+    {
+      "id": "c19",
+      "category": "out_of_scope",
+      "query": "如何更换汽车轮胎？",
+      "expectedDocKeys": []
+    },
+    {
+      "id": "c20",
+      "category": "out_of_scope",
+      "query": "红烧肉的做法",
+      "expectedDocKeys": []
+    },
+    {
+      "id": "c21",
+      "category": "out_of_scope",
+      "query": "怎么申请一张信用卡？",
+      "expectedDocKeys": []
+    },
+    {
+      "id": "c22",
+      "category": "out_of_scope",
+      "query": "明天北京的天气怎么样？",
+      "expectedDocKeys": []
+    },
+    {
+      "id": "c23",
+      "category": "out_of_scope",
+      "query": "用 Python 怎么读取 CSV 文件？",
+      "expectedDocKeys": []
+    },
+    {
+      "id": "c24",
+      "category": "out_of_scope",
+      "query": "股票开户流程是什么？",
+      "expectedDocKeys": []
+    },
+    {
+      "id": "c25",
+      "category": "no_evidence",
+      "query": "血尿酸正常值是多少？",
+      "expectedDocKeys": []
+    },
+    {
+      "id": "c26",
+      "category": "no_evidence",
+      "query": "甲状腺结节怎么复查？",
+      "expectedDocKeys": []
+    },
+    {
+      "id": "c27",
+      "category": "no_evidence",
+      "query": "幽门螺杆菌怎么治疗？",
+      "expectedDocKeys": []
+    },
+    {
+      "id": "c28",
+      "category": "no_evidence",
+      "query": "儿童疫苗接种时间表",
+      "expectedDocKeys": []
+    },
+    {
+      "id": "c29",
+      "category": "no_evidence",
+      "query": "骨质疏松怎么补钙？",
+      "expectedDocKeys": []
+    },
+    {
+      "id": "c30",
+      "category": "confusable",
+      "query": "血糖高就是糖尿病吗？",
+      "expectedDocKeys": [
+        "public-blood-glucose"
+      ]
+    },
+    {
+      "id": "c31",
+      "category": "confusable",
+      "query": "甘油三酯高是不是吃油太多？",
+      "expectedDocKeys": [
+        "public-blood-lipid"
+      ]
+    },
+    {
+      "id": "c32",
+      "category": "confusable",
+      "query": "高密度脂蛋白胆固醇越高越好吗？",
+      "expectedDocKeys": [
+        "public-blood-lipid"
+      ]
+    },
+    {
+      "id": "c33",
+      "category": "confusable",
+      "query": "贫血和低血糖一样吗？",
+      "expectedDocKeys": [
+        "public-blood-glucose"
+      ]
+    },
+    {
+      "id": "c34",
+      "category": "confusable",
+      "query": "血压高和血脂高有什么区别？",
+      "expectedDocKeys": [
+        "public-hypertension-basics",
+        "public-blood-lipid"
+      ]
+    }
+  ]
+}

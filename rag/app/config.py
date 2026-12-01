@@ -22,6 +22,62 @@ _MAX_FILE_BYTES_CAP = 64 * 1024 * 1024
 RAG_ROOT = Path(__file__).resolve().parents[1]
 
 
+# P2-10-R6-D：敏感配置支持 "_FILE" 形式的只读文件注入。
+_MAX_SECRET_BYTES = 64 * 1024
+_SECRET_FILE_SUFFIX = "_FILE"
+
+
+class SecretConfigError(RuntimeError):
+    """敏感配置解析失败；错误信息只含变量名与路径，绝不含密钥内容。"""
+
+
+def _read_secret_file(file_var: str, path: str) -> str:
+    """读取密钥文件；缺失/为空/不可读/超限一律 fail-closed。"""
+    target = Path(path)
+    try:
+        if target.is_dir():
+            raise SecretConfigError(f"{file_var}: 路径是目录，必须是普通文件: {path}")
+        size = target.stat().st_size
+    except FileNotFoundError as exc:
+        raise SecretConfigError(f"{file_var}: 密钥文件不存在: {path}") from exc
+    except OSError as exc:
+        raise SecretConfigError(f"{file_var}: 无法读取密钥文件: {path}: {exc.strerror}") from exc
+    if size <= 0:
+        raise SecretConfigError(f"{file_var}: 密钥文件内容为空: {path}")
+    if size > _MAX_SECRET_BYTES:
+        raise SecretConfigError(f"{file_var}: 密钥文件过大（上限 {_MAX_SECRET_BYTES} 字节）: {path}")
+    try:
+        raw = target.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise SecretConfigError(f"{file_var}: 无法读取密钥文件: {path}: {exc}") from exc
+    value = raw.rstrip("\r\n")
+    if not value.strip():
+        raise SecretConfigError(f"{file_var}: 密钥文件内容为空: {path}")
+    return value
+
+
+def _env_secret(name: str, default: str = "") -> str:
+    """按「NAME_FILE → NAME」的确定性顺序解析敏感配置。
+
+    规则（fail-closed，禁止静默回退）：
+    1. NAME 与 NAME_FILE 同时非空 → 冲突错误；
+    2. 仅 NAME_FILE → 读文件；缺失/为空/不可读一律报错，绝不回退到 NAME；
+    3. 仅 NAME → 使用环境变量（开发与既有部署兼容）；
+    4. 都为空 → 返回 default。
+    """
+    file_var = name + _SECRET_FILE_SUFFIX
+    file_path = os.environ.get(file_var, "").strip()
+    env_value = os.environ.get(name, "")
+
+    if file_path and env_value:
+        raise SecretConfigError(
+            f"{name} 与 {file_var} 不能同时设置（请二选一；生产推荐只用 {file_var}）"
+        )
+    if file_path:
+        return _read_secret_file(file_var, file_path)
+    return env_value or default
+
+
 def _env_str(name: str, default: str) -> str:
     value = os.environ.get(name, "").strip()
     return value or default
@@ -177,11 +233,11 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
-        internal_token = _env_str("RAG_INTERNAL_TOKEN", "")
+        internal_token = _env_secret("RAG_INTERNAL_TOKEN", "")
         return cls(
             internal_token=internal_token,
             go_base_url=_env_str("RAG_GO_BASE_URL", "http://127.0.0.1:8080").rstrip("/"),
-            go_internal_token=_env_str("RAG_GO_INTERNAL_TOKEN", ""),
+            go_internal_token=_env_secret("RAG_GO_INTERNAL_TOKEN", ""),
             go_timeout_seconds=_env_float("RAG_GO_TIMEOUT_SECONDS", 30.0),
             max_file_bytes=_env_int("RAG_MAX_FILE_BYTES", 10 * 1024 * 1024),
             chunk_max_chars=_env_int("RAG_CHUNK_MAX_CHARS", 700),

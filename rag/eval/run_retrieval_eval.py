@@ -44,14 +44,21 @@ def load_eval_set(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def document_of(hit: dict[str, Any]) -> int:
-    return int(hit["documentId"])
+def document_of(hit: dict[str, Any]) -> str:
+    """文档身份使用稳定 docKey，禁止回退到数据库自增 id。"""
+    key = str(hit.get("documentKey") or "").strip()
+    if not key:
+        raise ValueError(
+            f"检索结果缺少 documentKey（chunkId={hit.get('chunkId')}）；"
+            "评测集已按 docKey 对齐，不能回退到 documentId"
+        )
+    return key
 
 
-def ndcg_at(docs: list[int], expected: list[int], k: int) -> float:
+def ndcg_at(docs: list[str], expected: list[str], k: int) -> float:
     """二元相关性 nDCG@k：同一文档的多个切片只算一次增益，避免重复计分。"""
     dcg = 0.0
-    seen: set[int] = set()
+    seen: set[str] = set()
     for position, doc_id in enumerate(docs[:k], start=1):
         if doc_id in expected and doc_id not in seen:
             seen.add(doc_id)
@@ -62,7 +69,7 @@ def ndcg_at(docs: list[int], expected: list[int], k: int) -> float:
     return 0.0 if ideal == 0 else dcg / ideal
 
 
-def evaluate_query(expected: list[int], hits: list[dict[str, Any]]) -> dict[str, Any]:
+def evaluate_query(expected: list[str], hits: list[dict[str, Any]]) -> dict[str, Any]:
     docs = [document_of(hit) for hit in hits]
     rank = 0
     for position, doc_id in enumerate(docs, start=1):
@@ -87,6 +94,7 @@ def to_candidates(hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
         {
             "chunkId": hit["chunkId"],
             "documentId": hit.get("documentId"),
+            "documentKey": hit.get("documentKey"),
             "documentVersion": hit.get("documentVersion"),
             "contentHash": hit.get("contentHash"),
             "content": hit["content"],
@@ -164,7 +172,7 @@ def run_mode(
             extra = {
                 "candidateCount": body.get("candidateCount"),
                 "candidateRecall": 1
-                if any(doc in item["expectedDocuments"] for doc in candidate_docs)
+                if any(doc in item["expectedDocKeys"] for doc in candidate_docs)
                 else 0,
                 "hybridMs": round(hybrid_ms, 2),
                 "rerankMs": body.get("rerankMs"),
@@ -182,14 +190,14 @@ def run_mode(
         else:
             latencies.append(elapsed_ms)
 
-        metrics = evaluate_query(item["expectedDocuments"], hits)
+        metrics = evaluate_query(item["expectedDocKeys"], hits)
         rows.append(
             {
                 "id": item["id"],
                 "query": item["query"],
                 "type": item["type"],
                 "origin": item["origin"],
-                "expectedDocuments": item["expectedDocuments"],
+                "expectedDocKeys": item["expectedDocKeys"],
                 "returned": body.get("returned") or body.get("returnedCount"),
                 "rejectedCount": body.get("rejectedCount"),
                 "latencyMs": round(elapsed_ms, 2),
@@ -199,6 +207,7 @@ def run_mode(
                         "rank": position,
                         "chunkId": hit["chunkId"],
                         "documentId": hit["documentId"],
+                        "documentKey": hit.get("documentKey"),
                         "faissRank": hit.get("faissRank"),
                         "faissScore": hit.get("faissScore"),
                         "bm25Rank": hit.get("bm25Rank"),
@@ -249,13 +258,24 @@ def run_mode(
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base-url", default="http://127.0.0.1:18082")
-    parser.add_argument("--token", required=True)
+    parser.add_argument("--token", default="", help="内部令牌（优先使用 --token-file，避免出现在进程列表）")
+    parser.add_argument(
+        "--token-file",
+        default="",
+        help="从只读文件读取内部令牌（推荐；令牌不会出现在命令行或输出中）",
+    )
     parser.add_argument("--eval-set", default=str(Path(__file__).with_name("retrieval_eval_set.json")))
     parser.add_argument("--out", default="")
     parser.add_argument("--top-k", type=int, default=5)
     parser.add_argument("--candidate-top-k", type=int, default=20)
     parser.add_argument("--modes", default="vector,bm25,hybrid,rerank")
     args = parser.parse_args()
+
+    token = args.token
+    if args.token_file:
+        token = Path(args.token_file).read_text(encoding="utf-8").rstrip("\r\n")
+    if not token:
+        parser.error("必须提供 --token 或 --token-file")
 
     eval_set = load_eval_set(Path(args.eval_set))
     queries = eval_set["queries"]
@@ -271,7 +291,7 @@ def main() -> int:
 
     with httpx.Client(
         base_url=args.base_url,
-        headers={"X-Internal-Token": args.token},
+        headers={"X-Internal-Token": token},
         timeout=60.0,
     ) as client:
         # 预热：把模型与索引加载的冷启动成本从稳态耗时中剥离

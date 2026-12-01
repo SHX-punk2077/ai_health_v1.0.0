@@ -211,6 +211,7 @@ class RerankService:
                 {
                     "chunkId": item["chunkId"],
                     "documentId": item["documentId"],
+                    "documentKey": item.get("documentKey"),
                     "documentVersion": item["documentVersion"],
                     "contentHash": item["contentHash"],
                     "content": item["content"],
@@ -275,6 +276,7 @@ class RerankService:
                 {
                     "chunkId": chunk_id,
                     "documentId": raw.get("documentId"),
+                    "documentKey": raw.get("documentKey"),
                     "documentVersion": raw.get("documentVersion"),
                     "contentHash": raw.get("contentHash"),
                     "content": content,

@@ -249,6 +249,7 @@ class IndexService:
                 {
                     "chunkId": str(hit.chunk_id),
                     "documentId": str(hit.document_id),
+                    "documentKey": str(item.get("documentKey") or ""),
                     "documentVersion": int(item["documentVersion"]),
                     "chunkIndex": int(item["chunkIndex"]),
                     "contentHash": str(item["contentHash"]),
@@ -298,6 +299,7 @@ class IndexService:
                 {
                     "chunkId": str(hit.chunk_id),
                     "documentId": str(hit.document_id),
+                    "documentKey": str(item.get("documentKey") or ""),
                     "documentVersion": int(item["documentVersion"]),
                     "chunkIndex": int(item["chunkIndex"]),
                     "contentHash": str(item["contentHash"]),
@@ -381,6 +383,7 @@ def _hybrid_hit(item: HybridCandidate, content: dict[str, Any]) -> dict[str, Any
     return {
         "chunkId": str(item.chunk_id),
         "documentId": str(item.document_id),
+        "documentKey": str(content.get("documentKey") or ""),
         "documentVersion": int(content["documentVersion"]),
         "chunkIndex": int(content["chunkIndex"]),
         "contentHash": str(content["contentHash"]),

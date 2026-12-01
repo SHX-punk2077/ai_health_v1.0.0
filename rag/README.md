@@ -1,4 +1,6 @@
-# RAG Sidecar（第六阶段 Step 2 / Step 3A / Step 3B / Step 3C / Step 4）
+# RAG Sidecar（Python / FastAPI）
+
+> **历史运行/测试快照（PHASE 28，2026-11-28）**：当时记录的运行镜像为 `ai-health-rag:p16final-20261128`、active 索引 version 9（5 篇公共文档 / 18 切片），pytest 187 项通过。该数据不是本次最终交付的当前运行或测试证据；当前 Python/RAG 运行状态见 `../docs/final-delivery-final-2026-11-30.md`（本阶段未验证）。RAG 只负责本地检索与索引，不调用外部生成模型。下方 Step 2/3A/3B/3C/4 说明保留为历史实现细节。
 
 独立 Python 服务，负责公共医学科普文档的 **解析 → 清洗 → 规则分块 → Hash → 调用 Go 内部接口持久化**（Step 2），
 **Embedding 向量化 → FAISS 索引构建 / 版本管理 → 向量检索**（Step 3A），
@@ -29,8 +31,12 @@ $env:RAG_INTERNAL_TOKEN = "与 Go 的 AIH_INTERNAL_TOKEN 相同的值"
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 18082
 ```
 
-Go 侧需要设置同样的内部令牌（`AIH_INTERNAL_TOKEN`）并启动 API；Sidecar 通过
+Go 侧需要设置同样的内部令牌并启动 API；Sidecar 通过
 `RAG_GO_BASE_URL` 调用 `POST /internal/v1/knowledge/documents/import`。
+
+生产/Compose 推荐使用只读文件注入：`RAG_INTERNAL_TOKEN_FILE`、
+`RAG_GO_INTERNAL_TOKEN_FILE`，不要使用命令行明文令牌。当前 Compose 为
+`ai-health-rag:p16final-20261128`，索引/模型只读挂载，`RAG_RERANK_ENABLED=false`。
 
 ## 接口
 
@@ -85,11 +91,11 @@ cd rag
 .\.venv\Scripts\python.exe -m ruff check app tests
 ```
 
-- 169 个 pytest 用例（解析/清洗/分块/流水线/HTTP/Go 客户端/Embedding/FAISS 索引/BM25/RRF/检索编排/重排序），全部使用真实代码路径；
+- 187 个 pytest 用例（解析/清洗/分块/流水线/HTTP/Go 客户端/Embedding/FAISS 索引/BM25/RRF/检索编排/重排序/评测工具），全部使用真实代码路径；
 - 真实模型用例（`tests/test_embedding.py`）在模型文件缺失时自动 skip，其余用例用 FakeEncoder / FakeGoClient；
 - Go 客户端测试用 `httpx.MockTransport`，不连接真实后端；
 - 真实 HTTP + MySQL 联调见 `docs/phase6-step2-report.md`、`docs/phase6-step3a-report.md`、`docs/phase6-step3b-report.md` 与 `docs/phase6-step3c-report.md`。
-- 检索评测：`python eval/run_retrieval_eval.py --base-url http://127.0.0.1:18082 --token <token> --modes vector,bm25,hybrid,rerank --out result.json`，评测集固定在 `eval/retrieval_eval_set.json`（22 条）。
+- 检索评测：`python eval/run_retrieval_eval.py --base-url http://127.0.0.1:18082 --token-file /run/secrets/rag_internal_token --modes vector,bm25,hybrid --out result.json`，评测集固定在 `eval/retrieval_eval_set.json`（22 条，docKey 身份；rerank 默认关闭）。Go 生产路径评测用 `eval/run_go_retrieval_eval.py`。
 - 重排序基准：`python eval/bench_rerank.py --base-url http://127.0.0.1:18082 --token <token> --out bench.json`（候选 5/10/20/30 各档的 warm-up、P50、P95 与冷启动）。
 
 ## Embedding 与向量索引（Step 3A）
