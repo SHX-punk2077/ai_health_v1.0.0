@@ -109,6 +109,20 @@ func (h *AIHandler) Chat(c *gin.Context) {
 	response.OK(c, answer)
 }
 
+// OfflineChat 问安默认离线公共知识问答：本地 RAG + 规则/模板，不调用模型。
+func (h *AIHandler) OfflineChat(c *gin.Context) {
+	var req request.ChatReq
+	if !bindJSON(c, &req) {
+		return
+	}
+	answer, err := h.svc.OfflineChat(c.Request.Context(), currentUID(c), &req)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, answer)
+}
+
 // AgentChat 统一入口：UID 只取 JWT 上下文，不接受客户端归属字段。
 func (h *AIHandler) AgentChat(c *gin.Context) {
 	var req request.AgentChatReq

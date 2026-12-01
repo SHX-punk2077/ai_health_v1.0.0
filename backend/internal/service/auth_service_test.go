@@ -39,7 +39,7 @@ var (
 var svcTables = []string{
 	"sys_user", "sys_user_role", "sys_role", "sys_role_menu", "sys_menu",
 	"health_profile", "health_record", "sport_type", "sport_info", "sport_disease_detail",
-	"sport_user_config", "sport_recommendation",
+	"sport_user_config", "sport_recommendation", "sport_recommendation_draft",
 	"ai_conversation", "ai_message",
 }
 

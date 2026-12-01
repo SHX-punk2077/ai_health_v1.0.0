@@ -22,13 +22,28 @@ func TestSportMigrationDownAndUp(t *testing.T) {
 		t.Fatalf("000004 up 后缺少运动配置/建议表")
 	}
 
-	t.Cleanup(func() {
+	// 000006 依赖 000004：回滚/恢复 000004 后必须同时恢复草稿表与 source_draft_id，
+	// 否则同一测试库上的后续 service 测试会看到不完整 schema。
+	draftUp := filepath.Join(dir, "000006_sport_recommendation_draft.up.sql")
+	restore := func() {
 		if !db.Migrator().HasTable("sport_user_config") {
 			if err := execSQLFile(db, up); err != nil {
 				t.Logf("清理时恢复 000004 失败: %v", err)
+				return
 			}
 		}
-	})
+		if !db.Migrator().HasTable("sport_recommendation_draft") ||
+			!db.Migrator().HasColumn(&entity.SportRecommendation{}, "source_draft_id") {
+			if err := db.Exec("DROP TABLE IF EXISTS sport_recommendation_draft").Error; err != nil {
+				t.Logf("清理时移除残留草稿表失败: %v", err)
+				return
+			}
+			if err := execSQLFile(db, draftUp); err != nil {
+				t.Logf("清理时恢复 000006 失败: %v", err)
+			}
+		}
+	}
+	t.Cleanup(restore)
 
 	if err := execSQLFile(db, down); err != nil {
 		t.Fatalf("执行 000004 down 失败: %v", err)
@@ -57,6 +72,13 @@ func TestSportMigrationDownAndUp(t *testing.T) {
 	}
 	if !db.Migrator().HasIndex(&entity.SportRecommendation{}, "idx_sport_recommendation_config") {
 		t.Errorf("sport_recommendation 缺少 config_id 索引")
+	}
+	restore()
+	if !db.Migrator().HasTable("sport_recommendation_draft") {
+		t.Fatalf("恢复后缺少 sport_recommendation_draft")
+	}
+	if !db.Migrator().HasColumn(&entity.SportRecommendation{}, "source_draft_id") {
+		t.Fatalf("恢复后 sport_recommendation 缺少 source_draft_id")
 	}
 }
 

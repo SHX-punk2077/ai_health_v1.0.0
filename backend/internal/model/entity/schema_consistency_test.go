@@ -70,6 +70,7 @@ var allSchemaModels = []any{
 	&entity.SportDiseaseDetail{},
 	&entity.SportUserConfig{},
 	&entity.SportRecommendation{},
+	&entity.SportRecommendationDraft{},
 	&entity.AIConversation{},
 	&entity.AIMessage{},
 	&entity.KnowledgeDocument{},
@@ -77,7 +78,7 @@ var allSchemaModels = []any{
 	&entity.KnowledgeIndexVersion{},
 }
 
-// TestDatabaseHasOnlyModelTables 确认迁移 + GORM 注册后数据库里只有 18 张模型表，
+// TestDatabaseHasOnlyModelTables 确认迁移 + GORM 注册后数据库里只有 19 张模型表，
 // 没有因为 many2many 配置错误而偷偷生成额外的中间表。
 func TestDatabaseHasOnlyModelTables(t *testing.T) {
 	db := openTestDB(t)
@@ -96,17 +97,17 @@ func TestDatabaseHasOnlyModelTables(t *testing.T) {
 	}
 }
 
-// TestGORMEntitySchemaMatchesMigration 校验 18 个 Model 与全部迁移 SQL 完全一致。
+// TestGORMEntitySchemaMatchesMigration 校验 19 个 Model 与全部迁移 SQL 完全一致。
 func TestGORMEntitySchemaMatchesMigration(t *testing.T) {
 	sqlTables, err := loadSQLSchemaDir(filepath.Join("..", "..", "..", "migrations"))
 	if err != nil {
 		t.Fatalf("解析迁移 SQL 失败: %v", err)
 	}
-	if len(sqlTables) != 18 {
-		t.Fatalf("迁移 SQL 表数量 = %d, want 18", len(sqlTables))
+	if len(sqlTables) != 19 {
+		t.Fatalf("迁移 SQL 表数量 = %d, want 19", len(sqlTables))
 	}
-	if len(allSchemaModels) != 18 {
-		t.Fatalf("Model 数量 = %d, want 18", len(allSchemaModels))
+	if len(allSchemaModels) != 19 {
+		t.Fatalf("Model 数量 = %d, want 19", len(allSchemaModels))
 	}
 
 	seen := make(map[string]bool, len(sqlTables))
@@ -371,6 +372,7 @@ func sortedConstraintNames(constraints map[string]*schema.Constraint) []string {
 
 var (
 	createTableRE = regexp.MustCompile("(?is)^CREATE\\s+TABLE\\s+\x60?([a-z0-9_]+)\x60?\\s*\\(")
+	alterTableRE  = regexp.MustCompile("(?is)^ALTER\\s+TABLE\\s+\x60?([a-z0-9_]+)\x60?\\s+(.+)$")
 	columnRE      = regexp.MustCompile("^\x60?([a-z0-9_]+)\x60?\\s+(.+)$")
 	columnTypeRE  = regexp.MustCompile("(?i)^([a-z]+(?:\\s+unsigned)?(?:\\([0-9,]+\\))?)")
 	defaultRE     = regexp.MustCompile("(?is)\\bDEFAULT\\s+('(?:[^']|'')*'|CURRENT_TIMESTAMP(?:\\([0-9]+\\))?|NULL|[A-Za-z0-9_.+-]+)")
@@ -400,8 +402,9 @@ func loadSQLSchemaDir(dir string) (map[string]sqlTable, error) {
 	}
 
 	tables := make(map[string]sqlTable)
+	var alters []string
 	for _, name := range files {
-		part, err := loadSQLSchema(filepath.Join(dir, name))
+		part, partAlters, err := loadSQLSchema(filepath.Join(dir, name))
 		if err != nil {
 			return nil, err
 		}
@@ -411,14 +414,22 @@ func loadSQLSchemaDir(dir string) (map[string]sqlTable, error) {
 			}
 			tables[tableName] = table
 		}
+		alters = append(alters, partAlters...)
+	}
+	// 后续迁移可以用 ALTER TABLE 给既有表加列/索引/外键（000006）。
+	// 只解析 CREATE TABLE 会漏掉这些增量，导致模型被误判为多列。
+	for _, stmt := range alters {
+		if err := applyAlterStatement(tables, stmt); err != nil {
+			return nil, err
+		}
 	}
 	return tables, nil
 }
 
-func loadSQLSchema(path string) (map[string]sqlTable, error) {
+func loadSQLSchema(path string) (map[string]sqlTable, []string, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	var clean strings.Builder
@@ -431,18 +442,75 @@ func loadSQLSchema(path string) (map[string]sqlTable, error) {
 	}
 
 	tables := make(map[string]sqlTable)
+	var alters []string
 	for _, stmt := range strings.Split(clean.String(), ";") {
 		stmt = strings.TrimSpace(stmt)
-		if !strings.HasPrefix(strings.ToUpper(stmt), "CREATE TABLE") {
-			continue
+		switch {
+		case strings.HasPrefix(strings.ToUpper(stmt), "CREATE TABLE"):
+			table, err := parseCreateTable(stmt)
+			if err != nil {
+				return nil, nil, err
+			}
+			tables[table.name] = table
+		case strings.HasPrefix(strings.ToUpper(stmt), "ALTER TABLE"):
+			alters = append(alters, stmt)
 		}
-		table, err := parseCreateTable(stmt)
-		if err != nil {
-			return nil, err
-		}
-		tables[table.name] = table
 	}
-	return tables, nil
+	return tables, alters, nil
+}
+
+// applyAlterStatement 把 ALTER TABLE ... ADD COLUMN/KEY/CONSTRAINT 合并进已解析的表。
+// 仅覆盖迁移实际使用的 ADD 形式；遇到未知子句直接报错，避免静默漏解析。
+func applyAlterStatement(tables map[string]sqlTable, stmt string) error {
+	m := alterTableRE.FindStringSubmatch(strings.TrimSpace(stmt))
+	if m == nil {
+		return fmt.Errorf("无法解析 ALTER TABLE: %.80s", stmt)
+	}
+	table, ok := tables[m[1]]
+	if !ok {
+		return fmt.Errorf("ALTER TABLE 目标表不存在: %s", m[1])
+	}
+	for _, part := range splitTopLevel(m[2]) {
+		part = strings.TrimSpace(part)
+		upper := strings.ToUpper(part)
+		switch {
+		case strings.HasPrefix(upper, "ADD COLUMN"):
+			col, err := parseColumn(strings.TrimSpace(part[len("ADD COLUMN"):]))
+			if err != nil {
+				return fmt.Errorf("ALTER %s: %w", table.name, err)
+			}
+			table.columns = append(table.columns, col)
+		case strings.HasPrefix(upper, "ADD UNIQUE KEY"), strings.HasPrefix(upper, "ADD UNIQUE INDEX"):
+			offset := len("ADD UNIQUE KEY")
+			if strings.HasPrefix(upper, "ADD UNIQUE INDEX") {
+				offset = len("ADD UNIQUE INDEX")
+			}
+			name, cols := parseIndex(part[offset:])
+			table.indexes[name] = sqlIndex{name: name, unique: true, columns: cols}
+		case strings.HasPrefix(upper, "ADD KEY"), strings.HasPrefix(upper, "ADD INDEX"):
+			offset := len("ADD KEY")
+			if strings.HasPrefix(upper, "ADD INDEX") {
+				offset = len("ADD INDEX")
+			}
+			name, cols := parseIndex(part[offset:])
+			table.indexes[name] = sqlIndex{name: name, unique: false, columns: cols}
+		case strings.HasPrefix(upper, "ADD CONSTRAINT"):
+			clause := strings.TrimSpace(part[len("ADD"):])
+			if cm := checkRE.FindStringSubmatch(clause); cm != nil {
+				table.checks[cm[1]] = cm[2]
+				continue
+			}
+			fk, err := parseForeignKey(clause)
+			if err != nil {
+				return fmt.Errorf("ALTER %s: %w", table.name, err)
+			}
+			table.foreignKeys[fk.name] = fk
+		default:
+			return fmt.Errorf("ALTER %s: 不支持的子句 %.80s", table.name, part)
+		}
+	}
+	tables[m[1]] = table
+	return nil
 }
 
 func parseCreateTable(stmt string) (sqlTable, error) {

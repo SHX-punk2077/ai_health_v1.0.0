@@ -40,6 +40,15 @@ const (
 
 	// noEvidenceAnswer 检索不到任何有效切片时的确定性回答。
 	noEvidenceAnswer = "根据当前公开健康知识库，暂未找到与该问题直接相关的资料，无法给出可靠回答。你可以换一种问法，或咨询专业医生。"
+
+	// 回答来源：用于历史消息展示与前后端来源标注；不得由前端根据模型名猜测。
+	answerSourceOnline  = "online"
+	answerSourceOffline = "offline"
+
+	// offlineNoEvidenceAnswer 是问安离线模式的固定拒答话术（产品文案）。
+	offlineNoEvidenceAnswer = "当前本地健康知识库暂未找到足够可靠的依据，问安暂时无法给出有依据的回答。您可以换一种问法，或咨询专业医生。"
+	// offlineAgentRequiredAnswer 在个人健康/运动问题上提示使用对应业务功能，不读取个人数据。
+	offlineAgentRequiredAnswer = "该问题涉及个人健康咨询或运动建议，请前往对应功能继续。本次离线知识问答未读取个人健康数据。"
 )
 
 // RetrievalService 是问答链路对检索侧的依赖。
@@ -282,10 +291,12 @@ func (s *AIService) chatWithContext(ctx context.Context, uid uint64, req *reques
 	}
 	messages := s.buildMessages(history, question, built.Text)
 	llmStarted := time.Now()
-	gen, answer, err := s.generate(ctx, messages)
+	var gen *llm.Response
+	var answer *modelAnswer
+	gen, answer, err = s.generate(ctx, messages)
 	llmMS := float64(time.Since(llmStarted).Microseconds()) / 1000
 	if err != nil {
-		if assessment.Emergency && llm.KindOf(err) != llm.KindQuota {
+		if assessment.Emergency {
 			return s.safetyFallback(ctx, uid, conv, autoCreate, userMsg, assessment, retrieval, started, "llm_error")
 		}
 		logChat(uid, conv.ID, "failed", "llm_error:"+string(llm.KindOf(err)), retrievalMS, llmMS, 0, 0, len(built.Chunks), 0, 0, "")
@@ -295,7 +306,7 @@ func (s *AIService) chatWithContext(ctx context.Context, uid uint64, req *reques
 	// 违规用药判定同时覆盖正文与引用理由：引用理由也会透出给用户。
 	blocked := medicationAdviceViolation(answer.Answer) || citationsAdviceViolation(answer.Citations)
 	answerText, citations, notice := s.composeAnswer(answer, citations, assessment, blocked)
-	assistant := &entity.AIMessage{MessageRole: entity.RoleAssistant, Content: answerText}
+	assistant := &entity.AIMessage{MessageRole: entity.RoleAssistant, Content: answerText, AnswerSource: stringPtr(answerSourceOnline)}
 	if redactHistory {
 		userMsg.Content = "个人健康咨询问题（内容未保存在会话历史）"
 		assistant.Content = "个人健康咨询结果（内容未保存在会话历史）"
@@ -328,6 +339,7 @@ func (s *AIService) chatWithContext(ctx context.Context, uid uint64, req *reques
 		InsufficientEvidence: answer.InsufficientEvidence,
 		EvidenceStatus:       evidenceStatus(citations, answer.InsufficientEvidence),
 		Mode:                 "model",
+		Source:               answerSourceOnline,
 		Safety:               notice,
 		DurationMS:           int64(total),
 	}, nil
@@ -406,6 +418,8 @@ func (s *AIService) buildContext(ctx context.Context, retrieval *RetrievalResult
 		ch := prompt.Chunk{
 			ChunkID:     item.ChunkID,
 			DocumentID:  item.DocumentID,
+			DocumentKey: doc.DocKey,
+			ChunkIndex:  item.ChunkIndex,
 			Title:       doc.Title,
 			Content:     item.Content,
 			RRFScore:    item.RRFScore,
@@ -446,7 +460,7 @@ func (s *AIService) buildMessages(history []entity.AIMessage, question, contextT
 func trustedLLMContext(ctx context.Context, uid uint64) context.Context {
 	ctx = llm.WithUserID(ctx, uid)
 	// 一次业务请求（L0）只生成一个关联 ID：本次请求内的 initial/json_fallback/repair/retry
-	// 都会通过 context 带给 GuardedClient，写入 CallCounter 后可按 businessRequestId 串联。
+	// 都会通过 context 传给 Provider，便于日志按 businessRequestId 串联。
 	if llm.BusinessRequestID(ctx) == "" {
 		ctx = llm.WithBusinessRequestID(ctx, llm.NewBusinessRequestID())
 	}
@@ -472,7 +486,7 @@ func (s *AIService) generate(ctx context.Context, messages []llm.Message) (*llm.
 			break
 		}
 		req := llm.BuildChatRequest(
-			s.cfg.AI.Model,
+			"",
 			messages,
 			s.cfg.AI.Temperature,
 			s.cfg.AI.MaxTokens,
@@ -486,7 +500,7 @@ func (s *AIService) generate(ctx context.Context, messages []llm.Message) (*llm.
 		if err != nil {
 			// 部分 OpenAI 兼容服务不支持 response_format：只降级一次，且不消耗重试预算。
 
-			if llm.KindOf(err) != llm.KindQuota && jsonMode && !downgraded && isBadRequest(err) {
+			if jsonMode && !downgraded && isBadRequest(err) {
 				jsonMode = false
 
 				downgraded = true
@@ -526,8 +540,6 @@ func (s *AIService) generate(ctx context.Context, messages []llm.Message) (*llm.
 	return nil, nil, lastErr
 }
 
-// verifyCitations 只保留「本次上下文里真实存在 + 文档仍公开有效」的引用。
-// 返回有效引用、被丢弃的无效引用数与重复引用数（后两者只进日志，不返回给前端）。
 func (s *AIService) verifyCitations(cits []modelCitation, chunks []prompt.Chunk, docs map[uint64]entity.KnowledgeDocument) ([]response.Citation, int, int) {
 	allowed := make(map[uint64]prompt.Chunk, len(chunks))
 	for _, ch := range chunks {
@@ -579,6 +591,8 @@ func (s *AIService) verifyCitations(cits []modelCitation, chunks []prompt.Chunk,
 		out = append(out, response.Citation{
 			ChunkID:       id,
 			DocumentID:    ch.DocumentID,
+			DocumentKey:   ch.DocumentKey,
+			ChunkIndex:    ch.ChunkIndex,
 			DocumentTitle: doc.Title,
 			SourceName:    sourceName,
 			SourceURL:     sourceURL,
@@ -592,8 +606,6 @@ func (s *AIService) verifyCitations(cits []modelCitation, chunks []prompt.Chunk,
 	return out, invalid, duplicate
 }
 
-// composeAnswer 在模型回答上叠加服务端安全处理，返回最终正文、引用与结构化提示。
-// blocked=true 表示命中违规用药建议：整段替换为固定话术，模型正文与引用都不返回。
 func (s *AIService) composeAnswer(answer *modelAnswer, citations []response.Citation, assessment safetyAssessment, blocked bool) (string, []response.Citation, *response.SafetyNotice) {
 	if blocked {
 		text := medicationBlockedAnswer
@@ -613,7 +625,6 @@ func (s *AIService) composeAnswer(answer *modelAnswer, citations []response.Cita
 	return text, citations, notice
 }
 
-// finishNoEvidence 检索无资料时的确定性收尾：不调用 LLM，也不编造知识。
 func (s *AIService) finishNoEvidence(
 	ctx context.Context, uid uint64, conv *entity.AIConversation, autoCreate bool, userMsg *entity.AIMessage,
 	assessment safetyAssessment, meta response.RetrievalMeta, retrievalMS float64, started time.Time, reason string) (*response.ChatAnswer, error) {
@@ -647,8 +658,6 @@ func (s *AIService) finishNoEvidence(
 	}, nil
 }
 
-// safetyFallback 在命中危险症状而检索/模型不可用时，优先给出急救提示。
-// 这不是模型回答：mode=safety_fallback 且 model 为空，前端可明确区分。
 func (s *AIService) safetyFallback(
 	ctx context.Context, uid uint64, conv *entity.AIConversation, autoCreate bool, userMsg *entity.AIMessage,
 	assessment safetyAssessment, retrieval *RetrievalResult, started time.Time, reason string) (*response.ChatAnswer, error) {
@@ -678,8 +687,6 @@ func (s *AIService) safetyFallback(
 	}, nil
 }
 
-// saveTurn 把本轮用户消息与助手消息放进同一个数据库事务；
-// autoCreate=true 时会话也在该事务内创建，失败时三者都不落库。
 func (s *AIService) saveTurn(ctx context.Context, conv *entity.AIConversation, userMsg, assistantMsg *entity.AIMessage, autoCreate bool) error {
 	if err := s.chatRepo.AppendTurn(ctx, conv, userMsg, assistantMsg, autoCreate); err != nil {
 		return errcode.ErrInternal.WithDetail("本轮问答保存失败，请重试")
@@ -695,6 +702,7 @@ func (s *AIService) maybeRenameConversation(ctx context.Context, conv entity.AIC
 		zap.L().Warn("ai_conversation_rename_failed", zap.Uint64("conversation_id", conv.ID))
 	}
 }
+
 func (s *AIService) rerankUsed(result *RetrievalResult) bool {
 	if result == nil {
 		return false
@@ -773,10 +781,11 @@ func mapRetrievalError(err error) error {
 	}
 	return errcode.ErrAIUnavailable.WithDetail("知识检索服务不可用")
 }
+
+// mapLLMError 把 Provider 错误映射为对外业务错误。
+// 映射只改变响应契约，不改变底层错误链；底层原因通过 WithErr 保留。
 func mapLLMError(err error) error {
 	switch llm.KindOf(err) {
-	case llm.KindQuota:
-		return &llm.Error{Kind: llm.KindQuota, Message: "调用额度已用尽", Err: err}
 	case llm.KindNotConfigured:
 		return errcode.ErrAINotConfigured
 	case llm.KindTimeout:

@@ -63,7 +63,6 @@ func aiTestConfig() *config.Config {
 	return &config.Config{AI: config.AIConfig{
 		Enabled:         ptr(true),
 		Provider:        "mock",
-		Model:           "mock-health-qa",
 		Timeout:         2 * time.Second,
 		MaxTokens:       512,
 		Temperature:     0.3,

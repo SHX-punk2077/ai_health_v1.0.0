@@ -225,8 +225,19 @@ func (s *KnowledgeIndexService) ValidateChunks(ctx context.Context, req request.
 		return nil, normalizeIndexError(err)
 	}
 	byID := make(map[uint64]entity.KnowledgeChunk, len(valid))
+	docIDs := make([]uint64, 0, len(valid))
+	seenDoc := make(map[uint64]struct{}, len(valid))
 	for i := range valid {
 		byID[valid[i].ID] = valid[i]
+		if _, ok := seenDoc[valid[i].DocumentID]; ok {
+			continue
+		}
+		seenDoc[valid[i].DocumentID] = struct{}{}
+		docIDs = append(docIDs, valid[i].DocumentID)
+	}
+	docKeys, err := s.repo.DocumentKeysByIDs(ctx, docIDs)
+	if err != nil {
+		return nil, normalizeIndexError(err)
 	}
 	out := &response.KnowledgeChunkValidation{Items: make([]response.KnowledgeValidatedChunk, 0, len(ids))}
 	for _, ref := range req.Chunks {
@@ -244,6 +255,7 @@ func (s *KnowledgeIndexService) ValidateChunks(ctx context.Context, req request.
 		out.Items = append(out.Items, response.KnowledgeValidatedChunk{
 			ChunkID:         c.ID,
 			DocumentID:      c.DocumentID,
+			DocumentKey:     docKeys[c.DocumentID],
 			DocumentVersion: c.DocumentVersion,
 			ChunkIndex:      c.ChunkIndex,
 			ContentHash:     c.ContentHash,

@@ -67,7 +67,7 @@ func (m *Mock) Generate(ctx context.Context, req *Request) (*Response, error) {
 		if match := mockContentPattern.FindStringSubmatch(text); len(match) == 2 {
 			snippet = strings.TrimSpace(match[1])
 		}
-		answer = "（离线 mock 提供方，未调用真实模型）根据知识库资料："
+		answer = "（问安演示回答，未调用真实在线模型）根据知识库资料："
 		if snippet != "" {
 			answer += truncateRunes(snippet, 160)
 		} else {
@@ -106,6 +106,14 @@ func parseUint(s string) (uint64, error) {
 		return 0, errInvalidNumber
 	}
 	return v, nil
+}
+
+func truncateRunes(s string, limit int) string {
+	runes := []rune(s)
+	if len(runes) <= limit {
+		return s
+	}
+	return string(runes[:limit]) + "…"
 }
 
 type mockError string

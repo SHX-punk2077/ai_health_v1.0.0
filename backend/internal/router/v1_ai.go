@@ -21,5 +21,6 @@ func registerAI(v1 *gin.RouterGroup, h *handler.AIHandler, auth gin.HandlerFunc,
 		g.DELETE("/conversations/:id", h.DeleteConversation)
 		g.POST("/chat", middleware.RateLimit(store, "uid", 20, time.Minute), h.Chat)
 		g.POST("/agent/chat", middleware.RateLimit(store, "uid", 20, time.Minute), h.AgentChat)
+		g.POST("/offline/chat", middleware.RateLimit(store, "uid", 20, time.Minute), h.OfflineChat)
 	}
 }

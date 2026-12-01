@@ -125,19 +125,36 @@ func (b *healthContextBuilder) Build(ctx context.Context, uid uint64, question s
 			MeasuredAt: row.MeasuredAt, RecordID: row.RecordID,
 		})
 	}
-	out.Text = formatHealthContext(out.Metrics)
+	out.Text = formatHealthContext(out.Metrics, needsMeasurementTime(question))
 	return out, nil
 }
 
-func formatHealthContext(metrics []healthContextMetric) string {
+// needsMeasurementTime 判断当前问题是否真的需要测量时间。
+// 只有涉及时间、趋势、时效性的提问才附带日期；其余情况不带时间，减少外发字段。
+func needsMeasurementTime(question string) bool {
+	q := strings.ToLower(question)
+	for _, word := range []string{"最近", "近期", "上次", "上一次", "什么时候", "时间", "多久", "几天", "本周", "上周", "这个月", "本月", "今天", "昨天", "变化", "趋势", "latest", "recent", "when", "trend"} {
+		if strings.Contains(q, word) {
+			return true
+		}
+	}
+	return false
+}
+
+// formatHealthContext 只输出本次问题需要的指标；includeTime 为 false 时不附带测量时间。
+// 需要时间时也只给日期（精确到天），不发送秒级时间戳。
+func formatHealthContext(metrics []healthContextMetric, includeTime bool) string {
 	if len(metrics) == 0 {
 		return ""
 	}
 	var b strings.Builder
 	b.WriteString("本次经用户授权的个人测量数据（只作当前问题参考）：\n")
 	for _, metric := range metrics {
-		fmt.Fprintf(&b, "- %s：%s %s，测量时间 %s", metric.Name, metric.Value, metric.Unit, metric.MeasuredAt.Format(time.RFC3339))
-		b.WriteByte('\n')
+		if includeTime {
+			fmt.Fprintf(&b, "- %s：%s %s，测量日期 %s\n", metric.Name, metric.Value, metric.Unit, metric.MeasuredAt.Format("2006-01-02"))
+			continue
+		}
+		fmt.Fprintf(&b, "- %s：%s %s\n", metric.Name, metric.Value, metric.Unit)
 	}
 	return strings.TrimSpace(b.String())
 }

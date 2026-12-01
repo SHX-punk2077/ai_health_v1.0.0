@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 
 	"ai_health/internal/bootstrap"
@@ -39,25 +38,7 @@ func main() {
 	}
 	defer func() { _ = lg.Sync() }()
 
-	if legacy := cfg.AI.DeprecatedAPIKeyEnv(); legacy != "" {
-		lg.Warn("检测到已弃用的密钥环境变量 " + legacy + "，请改用 " + config.DefaultAPIKeyEnv +
-			"（旧变量仍可用，但后续版本将移除）")
-	}
-	// 配置文件里写 key 属于高风险用法（文件可能被提交）：只告警、不打印值、不阻断。
-	if cfg.AI.APIKeyFromConfigFile() {
-		lg.Warn("检测到 ai.api_key 在配置文件中非空（不打印内容）：真实密钥只允许通过本地环境变量 " +
-			config.DefaultAPIKeyEnv + " 注入，禁止写入 config.yaml、提交到 Git 或写入报告与日志")
-	}
-	// 非 mock 且启用 AI 时必须能拿到密钥，否则直接拒绝启动，避免带病上线；
-	// 无密钥的离线环境用 AIH_AI_ALLOW_NO_KEY=1 显式豁免。
-	if err := cfg.AI.CheckStartupKey(allowNoAPIKey()); err != nil {
-		lg.Fatal(err.Error())
-	}
-	// 生产真实 Provider 目标白名单：非 mock 且 AI 启用时必须与唯一授权三元组一致。
-	if err := cfg.AI.CheckAuthorizedTarget(); err != nil {
-		lg.Fatal(err.Error())
-	}
-	lg.Info("ai provider=" + cfg.AI.Provider + ", model=" + cfg.AI.Model + ", base_url=" + cfg.AI.BaseURL + ", api_key=" + cfg.AI.KeyState())
+	lg.Info("ai provider=mock (remote model providers are disabled)")
 
 	db, err := bootstrap.NewDB(cfg)
 	if err != nil {
@@ -103,15 +84,6 @@ func main() {
 		lg.Error("server forced to shutdown: " + err.Error())
 	}
 	lg.Info("server exited")
-}
-
-// allowNoAPIKey 读取 AIH_AI_ALLOW_NO_KEY（1/true/yes/on），用于显式豁免启动期密钥校验。
-func allowNoAPIKey() bool {
-	switch strings.ToLower(strings.TrimSpace(os.Getenv("AIH_AI_ALLOW_NO_KEY"))) {
-	case "1", "true", "yes", "on":
-		return true
-	}
-	return false
 }
 
 func envOr(key, def string) string {

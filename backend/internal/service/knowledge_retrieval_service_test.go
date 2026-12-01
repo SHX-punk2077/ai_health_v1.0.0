@@ -43,12 +43,15 @@ func (f *fakeRerankScorer) Rerank(_ context.Context, req rag.RerankRequest) (*ra
 }
 
 type fakeChunkValidator struct {
-	chunks   []entity.KnowledgeChunk
-	err      error
-	calls    int
-	gotScope string
-	gotOwner *uint64
-	gotIDs   []uint64
+	chunks    []entity.KnowledgeChunk
+	docKeys   map[uint64]string
+	err       error
+	calls     int
+	keyCalls  int
+	gotScope  string
+	gotOwner  *uint64
+	gotIDs    []uint64
+	gotDocIDs []uint64
 }
 
 func (f *fakeChunkValidator) ValidateCurrentChunks(_ context.Context, scope string, ownerUserID *uint64, ids []uint64) ([]entity.KnowledgeChunk, error) {
@@ -57,6 +60,21 @@ func (f *fakeChunkValidator) ValidateCurrentChunks(_ context.Context, scope stri
 	f.gotOwner = ownerUserID
 	f.gotIDs = append([]uint64(nil), ids...)
 	return f.chunks, f.err
+}
+
+func (f *fakeChunkValidator) DocumentKeysByIDs(_ context.Context, ids []uint64) (map[uint64]string, error) {
+	f.keyCalls++
+	f.gotDocIDs = append([]uint64(nil), ids...)
+	out := make(map[uint64]string, len(ids))
+	if f.err != nil {
+		return out, f.err
+	}
+	for _, id := range ids {
+		if key, ok := f.docKeys[id]; ok {
+			out[id] = key
+		}
+	}
+	return out, nil
 }
 
 // ---------- helpers ----------
@@ -156,6 +174,34 @@ func equalIDs(got []uint64, want ...uint64) bool {
 }
 
 // ---------- tests ----------
+
+// U5：检索结果必须从数据库补充稳定 docKey，评测与引用不依赖自增 id。
+func TestKnowledgeRetrievalPopulatesDocumentKey(t *testing.T) {
+	searcher := &fakeHybridSearcher{resp: testHybridResponse()}
+	validator := &fakeChunkValidator{
+		chunks:  testChunks(11, 12),
+		docKeys: map[uint64]string{9: "public-test-doc"},
+	}
+	cfg := testRetrievalConfig()
+	cfg.Enabled = false
+	svc := newFakeService(searcher, nil, validator, cfg)
+
+	result, err := svc.Retrieve(context.Background(), "高血压如何运动", 2)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(result.Items) != 2 {
+		t.Fatalf("items=%d, want 2", len(result.Items))
+	}
+	for _, item := range result.Items {
+		if item.DocumentKey != "public-test-doc" {
+			t.Fatalf("docKey 未填充: %+v", item)
+		}
+	}
+	if validator.keyCalls != 1 || !equalIDs(validator.gotDocIDs, 9) {
+		t.Fatalf("docKey 查询次数/文档 id 错误: calls=%d ids=%v", validator.keyCalls, validator.gotDocIDs)
+	}
+}
 
 func TestKnowledgeRetrievalRerankSuccess(t *testing.T) {
 	searcher := &fakeHybridSearcher{resp: testHybridResponse()}

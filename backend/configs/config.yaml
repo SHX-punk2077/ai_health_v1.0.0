@@ -29,17 +29,8 @@ jwt:
 ai:
   # 是否对外提供 AI 问答（/api/v1/ai/*）。显式写 false 可整体停用，AIH_AI_ENABLED 可覆盖。
   enabled: true
-  # 国内大模型优先（均为 OpenAI 兼容的 /chat/completions 协议）：
-  #   deepseek → https://api.deepseek.com/v1                        deepseek-chat
-  #   qwen     → https://dashscope.aliyuncs.com/compatible-mode/v1  qwen-plus
-  #   glm      → https://open.bigmodel.cn/api/paas/v4               glm-4-flash
-  #   moonshot → https://api.moonshot.cn/v1                         moonshot-v1-8k
-  # 备用 openai；mock 为离线开发（不调外部接口，开箱可跑）
+  # Provider 固定为本地 Mock；问安知识问答使用本地 RAG 与规则/模板。
   provider: "mock"
-  base_url: ""           # 留空按 provider 预置端点，一般无需手填
-  api_key: ""
-  api_key_env: "AIH_AI_API_KEY"   # api_key 为空时按此变量名读取；兼容回退 AIH_LLM_API_KEY（会打弃用告警）
-  model: ""              # 留空按 provider 预置模型
   timeout: 30s
   max_tokens: 1200
   temperature: 0.3          # 不写时默认 0.3（0 是合法值，默认值由读取层提供）

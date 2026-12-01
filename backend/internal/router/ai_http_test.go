@@ -170,7 +170,6 @@ func newHTTPAIEnv(t *testing.T, llmFn func(*llm.Request) (*llm.Response, error))
 	cfg.AI = config.AIConfig{
 		Enabled:         boolPtr(true),
 		Provider:        "mock",
-		Model:           "mock-health-qa",
 		Timeout:         2 * time.Second,
 		MaxTokens:       512,
 		Temperature:     0.3,

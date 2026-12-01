@@ -20,6 +20,9 @@ type AIMessage struct {
 	TokenCount     *uint32   `gorm:"column:token_count;type:int unsigned" json:"tokenCount"`
 	SequenceNo     uint32    `gorm:"column:sequence_no;type:int unsigned;not null;uniqueIndex:uk_ai_message_conversation_sequence,priority:2" json:"sequenceNo"`
 	CreatedAt      time.Time `gorm:"column:created_at;type:datetime(3);not null;autoCreateTime:milli;index:idx_ai_message_conversation_created,priority:2" json:"createdAt"`
+	// AnswerSource 标记 AI 回答来源：offline（本地知识库）| online（问安在线咨询）。
+	// 用户消息与历史消息为空，表示来源未记录，前端不得推断为在线。
+	AnswerSource *string `gorm:"column:answer_source;type:varchar(20)" json:"answerSource,omitempty"`
 
 	Conversation *AIConversation `gorm:"foreignKey:ConversationID;references:ID;constraint:fk_ai_message_conversation,OnDelete:CASCADE,OnUpdate:CASCADE" json:"-"`
 }

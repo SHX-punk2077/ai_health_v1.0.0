@@ -36,9 +36,11 @@ type KnowledgeChunkPage struct {
 }
 
 // KnowledgeValidatedChunk 校验通过的检索候选，正文来自数据库而非 FAISS 快照。
+// DocumentKey 是稳定业务键，供 Sidecar 返回给评测/引用链路，避免依赖自增 id。
 type KnowledgeValidatedChunk struct {
 	ChunkID         uint64 `json:"chunkId,string"`
 	DocumentID      uint64 `json:"documentId,string"`
+	DocumentKey     string `json:"documentKey"`
 	DocumentVersion uint32 `json:"documentVersion"`
 	ChunkIndex      uint32 `json:"chunkIndex"`
 	ContentHash     string `json:"contentHash"`

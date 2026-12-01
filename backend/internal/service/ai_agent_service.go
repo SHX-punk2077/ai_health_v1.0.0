@@ -44,6 +44,25 @@ func NewAIAgentService(ai *AIService, health *HealthService, sport *SportService
 	return &AIAgentService{ai: ai, health: newHealthContextBuilder(health), sport: sport}
 }
 
+// 授权维度标识：与前端 consentMissing 字段一一对应。
+const (
+	consentHealthData = "healthData"
+	consentThirdParty = "thirdParty"
+)
+
+// missingAgentConsents 返回本次请求仍缺失的授权维度。
+// nil 请求按两项均缺失处理（fail-closed），不因字段缺省而放行。
+func missingAgentConsents(req *request.AgentChatReq) []string {
+	missing := make([]string, 0, 2)
+	if req == nil || !req.HealthDataConsent {
+		missing = append(missing, consentHealthData)
+	}
+	if req == nil || !req.HealthThirdPartyConsent {
+		missing = append(missing, consentThirdParty)
+	}
+	return missing
+}
+
 func classifyAgentIntent(question string) AgentIntent {
 	q := strings.ToLower(strings.TrimSpace(question))
 	if q == "" {
@@ -114,8 +133,10 @@ func (s *AIAgentService) Chat(ctx context.Context, uid uint64, req *request.Agen
 			return out, nil
 		}
 		out.DataCategories = categories
-		if !req.HealthDataConsent {
+		// 双重授权：读取授权与第三方处理授权必须同时为 true，否则既不读取也不发送。
+		if missing := missingAgentConsents(req); len(missing) > 0 {
 			out.ConsentRequired = true
+			out.ConsentMissing = missing
 			return out, nil
 		}
 		ctxData, err := s.health.Build(ctx, uid, req.Message)
@@ -145,6 +166,7 @@ func (s *AIAgentService) Chat(ctx context.Context, uid uint64, req *request.Agen
 	out.DataCategories = []string{"运动目标和经验配置", "身高、体重、血糖、血压、心率、睡眠时长档案与近 90 天记录", "你在本次表单中明确选择的症状"}
 	if !req.HealthDataConsent {
 		out.ConsentRequired = true
+		out.ConsentMissing = []string{consentHealthData}
 		return out, nil
 	}
 	var symptoms *[]string

@@ -20,6 +20,9 @@ type SysUser struct {
 	CreatedAt    time.Time      `gorm:"column:created_at;type:datetime(3);not null;autoCreateTime:milli" json:"createdAt"`
 	UpdatedAt    time.Time      `gorm:"column:updated_at;type:datetime(3);not null;autoUpdateTime:milli" json:"updatedAt"`
 	DeletedAt    gorm.DeletedAt `gorm:"column:deleted_at;type:datetime(3);index:idx_sys_user_deleted_at" json:"-"`
+	// OnlineDeepSeekUsed 是问安在线咨询的终身累计次数（0-3），由后端原子更新；
+	// 不对普通用户序列化，避免在用户资料响应中暴露内部配额字段。
+	OnlineDeepSeekUsed uint8 `gorm:"column:online_deepseek_used;type:tinyint unsigned;not null;default:0" json:"-"`
 
 	// Roles RBAC 多对多。join 表 sys_user_role 的 id / created_at 由数据库默认值填充，
 	// 关联操作只写 user_id / role_id；外键由 migration 管理，GORM 不重复建。

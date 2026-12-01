@@ -1,15 +1,9 @@
 package bootstrap
 
 import (
-	"fmt"
-	"os"
-	"path/filepath"
-	"strings"
-
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"ai_health/internal/ai/callcounter"
 	"ai_health/internal/ai/llm"
 	"ai_health/internal/config"
 	"ai_health/internal/handler"
@@ -27,18 +21,7 @@ type App struct {
 }
 
 // New 依赖装配入口：repo → service → handler → router，顺序不可颠倒。
-// 第二个返回值只用于「生产调用计数器无法打开」这类 fail-closed 启动失败。
 func New(cfg *config.Config, db *gorm.DB, store *cache.Store) (*App, error) {
-	return newWithCallCounterOpener(cfg, db, store, openCallCounter)
-}
-
-// newWithCallCounterOpener 保持生产路径固定，并允许 Bootstrap 接线测试注入隔离的严格预算夹具。
-func newWithCallCounterOpener(
-	cfg *config.Config,
-	db *gorm.DB,
-	store *cache.Store,
-	openCounter func(*config.Config) (*callcounter.Counter, error),
-) (*App, error) {
 	tokens := jwtmgr.New(cfg.JWT.Secret, cfg.JWT.Issuer, cfg.JWT.AccessTTL, cfg.JWT.RefreshTTL)
 
 	userRepo := repository.NewUserRepo(db)
@@ -72,23 +55,12 @@ func newWithCallCounterOpener(
 		DefaultTopK:   cfg.RAG.RerankTopK,
 		MaxTopK:       cfg.RAG.RerankMaxTopK,
 		MaxQueryChars: cfg.RAG.MaxQueryChars,
+		MinFaissScore: cfg.RAG.MinFaissScore,
 	})
 
 	// LLM 客户端在检索链路装配完成后构造：问答 Service 同时依赖检索器与 LLM。
-	// 生产 Provider 必须套上 GuardedClient：Reserve 成功才允许真实请求，
-	// 且 initial/json_fallback/repair/retry 每次 Generate 都独立预登记。
+	// Provider 工厂固定返回本地 Mock；不再套调用预算护栏。
 	llmClient := llm.FromConfig(&cfg.AI)
-	counter, err := openCounter(cfg)
-	if err != nil {
-		return nil, err
-	}
-	if counter != nil {
-		guarded, gerr := llm.NewGuardedClient(llmClient, counter, cfg.AI.Provider)
-		if gerr != nil {
-			return nil, fmt.Errorf("初始化 LLM 调用守卫失败（fail-closed）: %w", gerr)
-		}
-		llmClient = guarded
-	}
 	aiSvc := service.NewAIService(aiRepo, knowledgeRepo, retrievalSvc, llmClient, cfg)
 	agentSvc := service.NewAIAgentService(aiSvc, healthSvc, sportSvc)
 
@@ -105,45 +77,4 @@ func newWithCallCounterOpener(
 	h.KnowledgeRetrieval = handler.NewKnowledgeRetrievalHandler(retrievalSvc)
 
 	return &App{Router: router.New(cfg, h, tokens, store, authSvc)}, nil
-}
-
-// openCallCounter 为生产 Provider 打开严格预算计数器（F001-2-F）。
-//
-// 规则：
-//   - AI 关闭或 provider=mock 时不启用（保持离线/演示能力，不写计数器文件）；
-//   - 其他情况必须经 callcounter.OpenBudget 成功初始化，失败即拒绝启动（fail-closed）；
-//   - 生产不再使用 legacy Open，也不存在通过环境变量回到 legacy 的开关；
-//   - 账本路径仍可用 AIH_AI_CALLCOUNTER_PATH 指定（仅位置，不含额度）；
-//   - AIH_AI_CALLCOUNTER_LIMIT 已停用：出现即拒绝启动（D-B3）；
-//   - epoch 路径固定为 callcounter.ProductionEpochPath，不接受任何覆盖。
-func openCallCounter(cfg *config.Config) (*callcounter.Counter, error) {
-	return openCallCounterAt(cfg, callcounter.ProductionEpochPath)
-}
-
-// openCallCounterAt 与 openCallCounter 等价，但允许测试注入 epoch 路径。
-// 生产入口只传固定常量，因此运行期不存在可配置的 epoch 路径。
-func openCallCounterAt(cfg *config.Config, epochPath string) (*callcounter.Counter, error) {
-	if cfg == nil || !cfg.AI.EnabledValue() || strings.EqualFold(strings.TrimSpace(cfg.AI.Provider), "mock") {
-		return nil, nil
-	}
-	if raw := strings.TrimSpace(os.Getenv("AIH_AI_CALLCOUNTER_LIMIT")); raw != "" {
-		return nil, fmt.Errorf("AIH_AI_CALLCOUNTER_LIMIT 已停用（L3/L4 额度固定为 200，不允许环境变量覆盖），当前为 %q", raw)
-	}
-	path := strings.TrimSpace(os.Getenv("AIH_AI_CALLCOUNTER_PATH"))
-	if path == "" {
-		path = filepath.Join("data", "llm-callcounter.jsonl")
-	}
-	counter, err := callcounter.OpenBudget(callcounter.BudgetConfig{
-		Path:             path,
-		EpochPath:        epochPath,
-		UserDailyLimit:   callcounter.DefaultUserDailyLimit,
-		SystemDailyLimit: callcounter.DefaultSystemDailyLimit,
-		LifetimeLimit:    callcounter.DefaultLifetimeLimit,
-		Location:         callcounter.BudgetLocation(),
-		WriterVersion:    cfg.AI.BudgetFormatVersion,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("严格预算初始化失败（fail-closed）: %w", err)
-	}
-	return counter, nil
 }

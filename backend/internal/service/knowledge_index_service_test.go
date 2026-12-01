@@ -319,6 +319,10 @@ func TestKnowledgeIndexValidateChunksFiltersStaleAndDeleted(t *testing.T) {
 	if out.Items[0].Content != chunks[0].Content || out.Items[0].DocumentVersion != 1 {
 		t.Fatalf("返回正文应来自数据库: %+v", out.Items[0])
 	}
+	// U5：校验响应必须带稳定 docKey，Python/RAG 评测与引用不依赖自增 id。
+	if out.Items[0].DocumentKey != "idx-validate" || out.Items[1].DocumentKey != "idx-validate" {
+		t.Fatalf("docKey 未正确回填: %+v", out.Items)
+	}
 
 	// 内容 Hash 与库内不一致：拒绝。
 	refs[0].ContentHash = hashOf("tampered")

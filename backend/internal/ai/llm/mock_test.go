@@ -3,6 +3,7 @@ package llm
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -108,5 +109,25 @@ func TestParseUintRejectsZeroAndNonDigit(t *testing.T) {
 	}
 	if v, err := parseUint("42"); err != nil || v != 42 {
 		t.Fatalf("合法数字解析失败: %v %d", err, v)
+	}
+}
+
+func TestMockAnswerPrefixIsProductSafe(t *testing.T) {
+	m := NewMock()
+	resp, err := m.Generate(context.Background(), mockRequest("[知识片段 K1] chunk_id=11 document_id=1\n标题：高血压\n来源：公开资料\n内容：\n低盐饮食有助于控制血压。"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload struct {
+		Answer string `json:"answer"`
+	}
+	if err := json.Unmarshal([]byte(resp.Content), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(payload.Answer, "问安演示回答") {
+		t.Fatalf("Mock 前缀必须明确演示性质: %s", payload.Answer)
+	}
+	if strings.Contains(payload.Answer, "DeepSeek") {
+		t.Fatalf("普通用户可见文本不得出现供应商名: %s", payload.Answer)
 	}
 }

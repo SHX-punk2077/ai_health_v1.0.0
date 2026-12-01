@@ -15,6 +15,9 @@ type Error struct {
 	// 仅用于必须让调用方按 HTTP 状态判别的接口（如 RAG Sidecar 的 503/504 语义），
 	// 其余业务错误仍保持既有约定（HTTP 200 + body.code）。
 	HTTPStatus int `json:"-"`
+	// Err 保留底层原因（仅用于 errors.Is/As 链式判断，不进入响应与日志）。
+	// 例如保留 *llm.Error，便于上层按错误类别判断。
+	Err error `json:"-"`
 }
 
 func (e *Error) Error() string {
@@ -23,6 +26,9 @@ func (e *Error) Error() string {
 	}
 	return fmt.Sprintf("[%d] %s", e.Code, e.Msg)
 }
+
+// Unwrap 暴露底层原因，让 errors.Is/As 能穿透业务错误；响应层只输出 Code/Msg。
+func (e *Error) Unwrap() error { return e.Err }
 
 // WithDetail 返回副本，避免共享变量被并发改写。
 func (e *Error) WithDetail(format string, args ...any) *Error {
@@ -42,6 +48,13 @@ func (e *Error) WithMsg(msg string) *Error {
 func (e *Error) WithHTTPStatus(status int) *Error {
 	cp := *e
 	cp.HTTPStatus = status
+	return &cp
+}
+
+// WithErr 返回副本并保留底层原因；错误码、文案与 HTTP 状态码保持不变。
+func (e *Error) WithErr(cause error) *Error {
+	cp := *e
+	cp.Err = cause
 	return &cp
 }
 

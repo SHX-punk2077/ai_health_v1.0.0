@@ -310,6 +310,32 @@ func (r *KnowledgeRepo) ValidateCurrentChunks(ctx context.Context, scope string,
 	return list, err
 }
 
+// DocumentKeysByIDs 批量读取文档 id → doc_key 映射。
+// 只用于把检索/引用结果关联到稳定业务键（评测与可观测），不参与可见性或权限判断：
+// 调用方必须先通过 ValidateCurrentChunks 等口径确认切片仍有效，再补充 doc_key。
+func (r *KnowledgeRepo) DocumentKeysByIDs(ctx context.Context, ids []uint64) (map[uint64]string, error) {
+	keys := make(map[uint64]string, len(ids))
+	if len(ids) == 0 {
+		return keys, nil
+	}
+	var rows []struct {
+		ID     uint64
+		DocKey string
+	}
+	err := r.db.WithContext(ctx).
+		Model(&entity.KnowledgeDocument{}).
+		Select("id, doc_key").
+		Where("id IN ?", ids).
+		Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		keys[row.ID] = row.DocKey
+	}
+	return keys, nil
+}
+
 // currentChunkScopeQuery 构造「某 scope 当前可索引切片」查询，两个入口共用，避免口径漂移。
 func (r *KnowledgeRepo) currentChunkScopeQuery(ctx context.Context, scope string, ownerUserID *uint64) (*gorm.DB, error) {
 	if _, err := validateScopeOwner(scope, ownerUserID); err != nil {

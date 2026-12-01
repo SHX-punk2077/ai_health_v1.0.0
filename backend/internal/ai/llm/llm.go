@@ -1,9 +1,5 @@
-// Package llm 封装后端对 LLM Provider 的调用。
-//
-// 第六阶段 Step 4 的约束：
-//   - Provider 统一走 OpenAI 兼容的 /chat/completions，换厂商只换配置；
-//   - API Key 只从配置（最终来自环境变量）读取，绝不写进日志、响应或 Python Sidecar；
-//   - 所有错误都归类成 Kind，上层据此映射稳定错误码，且不向上游细节泄露密钥。
+// Package llm 定义后端生成接口、Mock 客户端和调用保护层使用的请求/错误类型。
+// 问安离线问答通过本地 RAG 与规则/模板回答，不依赖远程 Provider。
 package llm
 
 import (
@@ -13,7 +9,7 @@ import (
 	"time"
 )
 
-// Role 消息角色，与 OpenAI 协议一致。
+// Role 是生成请求中的消息角色。
 type Role string
 
 const (
@@ -81,6 +77,19 @@ type Client interface {
 	Name() string
 }
 
+// BuildChatRequest 统一构造服务层使用的生成请求。
+func BuildChatRequest(model string, messages []Message, temperature float32, maxTokens int, timeout time.Duration, jsonMode bool) *Request {
+	return &Request{
+		Model:       model,
+		Messages:    messages,
+		Temperature: temperature,
+		MaxTokens:   maxTokens,
+		Timeout:     timeout,
+		JSONMode:    jsonMode,
+		Thinking:    &ThinkingConfig{Type: ThinkingDisabled},
+	}
+}
+
 // Kind 错误分类。
 type Kind string
 
@@ -96,11 +105,6 @@ const (
 	KindUpstream      Kind = "upstream"
 	KindEmptyResponse Kind = "empty_response"
 	KindBadResponse   Kind = "bad_response"
-	// KindAccounting 表示调用计数/记账失败（Reserve 被拒或 Complete 失败）。
-	// 这是本地安全闸门，不是上游错误：绝不可重试，也不能当作可用回答继续后续调用。
-	KindAccounting Kind = "accounting"
-	// KindQuota 表示预算额度已耗尽；与普通账本故障区分，且始终不可重试。
-	KindQuota Kind = "quota_exceeded"
 )
 
 // Error 统一错误类型。Message 只保留可对外说明的摘要，不含请求头与密钥。

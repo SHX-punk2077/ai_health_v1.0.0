@@ -11,7 +11,6 @@ type SportRecommendation struct {
 	ID                   uint64          `gorm:"column:id;type:bigint unsigned;primaryKey;autoIncrement;index:idx_sport_recommendation_user_generated,priority:3,sort:desc" json:"id,string"`
 	UserID               uint64          `gorm:"column:user_id;type:bigint unsigned;not null;index:idx_sport_recommendation_user_generated,priority:1" json:"userId,string"`
 	ConfigID             *uint64         `gorm:"column:config_id;type:bigint unsigned;index:idx_sport_recommendation_config" json:"configId,string,omitempty"`
-	SourceDraftID        *uint64         `gorm:"column:source_draft_id;type:bigint unsigned;uniqueIndex:uk_sport_recommendation_source_draft" json:"-"`
 	Goal                 string          `gorm:"column:goal;type:varchar(30);not null" json:"goal"`
 	Experience           string          `gorm:"column:experience;type:varchar(20);not null" json:"experience"`
 	WeeklyTarget         uint8           `gorm:"column:weekly_target;type:tinyint unsigned;not null" json:"weeklyTarget"`
@@ -26,6 +25,8 @@ type SportRecommendation struct {
 	RuleVersion          string          `gorm:"column:rule_version;type:varchar(30);not null" json:"ruleVersion"`
 	GeneratedAt          time.Time       `gorm:"column:generated_at;type:datetime(3);not null;index:idx_sport_recommendation_user_generated,priority:2,sort:desc" json:"generatedAt"`
 	CreatedAt            time.Time       `gorm:"column:created_at;type:datetime(3);not null;autoCreateTime:milli" json:"createdAt"`
+	// SourceDraftID 由 migration 000006 通过 ALTER TABLE 追加，列顺序位于 created_at 之后。
+	SourceDraftID *uint64 `gorm:"column:source_draft_id;type:bigint unsigned;uniqueIndex:uk_sport_recommendation_source_draft" json:"-"`
 
 	User        *SysUser                  `gorm:"foreignKey:UserID;references:ID;constraint:fk_sport_recommendation_user,OnDelete:CASCADE,OnUpdate:CASCADE" json:"-"`
 	Config      *SportUserConfig          `gorm:"foreignKey:ConfigID;references:ID;constraint:fk_sport_recommendation_config,OnDelete:SET NULL,OnUpdate:CASCADE" json:"-"`

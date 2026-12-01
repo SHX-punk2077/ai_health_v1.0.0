@@ -10,7 +10,7 @@ import (
 	"github.com/spf13/viper"
 )
 
-// Config 对应 configs/config.yaml，敏感项允许用 AIH_ 前缀的环境变量覆盖。
+// Config 对应 configs/config.yaml，敏感项允许用 AIH_ 前缀环境变量或 *_FILE 注入。
 type Config struct {
 	Server   ServerConfig   `mapstructure:"server"`
 	MySQL    MySQLConfig    `mapstructure:"mysql"`
@@ -52,15 +52,6 @@ type JWTConfig struct {
 	RefreshTTL time.Duration `mapstructure:"refresh_ttl"`
 }
 
-const (
-	// DefaultAPIKeyEnv 是密钥环境变量的唯一推荐名（README / compose / 文档统一使用）。
-	DefaultAPIKeyEnv = "AIH_AI_API_KEY"
-	// LegacyAPIKeyEnv 仅为兼容旧部署保留；命中时会打印弃用告警，不得写入文档示例。
-	LegacyAPIKeyEnv = "AIH_LLM_API_KEY"
-	// apiKeySourceConfig 表示 key 来自配置文件（兼容旧部署的读取能力，启动时告警）。
-	apiKeySourceConfig = "config"
-)
-
 // MaxRetriesLimit 是 ai.max_retries 的硬上限（D-P5：只允许 0~2）。
 const MaxRetriesLimit = 2
 
@@ -68,26 +59,16 @@ const MaxRetriesLimit = 2
 // 首次调用 + JSON 降级各一次，因此 maxGenerate = MaxRetries + MaxGenerateOverhead。
 const MaxGenerateOverhead = 2
 
-// AIConfig 大模型接入配置。国内服务商全部提供 OpenAI 兼容的 /chat/completions 协议，
-// 因此切换厂商只需要换 provider（决定 base_url 与 model 默认值）+ 填 api_key。
+// AIConfig 保留问安离线问答运行参数；Provider 固定 Mock，不配置远程服务或密钥。
 type AIConfig struct {
 	// Enabled 是否对外提供 AI 问答能力。用指针区分「未配置」与「显式关闭」：
 	// 未配置时默认启用，yaml 里写 enabled: false 才真正停用。
 	Enabled *bool `mapstructure:"enabled"`
-	// Provider 决定 base_url / model 的预置值（deepseek/qwen/glm/moonshot/openai/mock）。
-	Provider string `mapstructure:"provider"`
-	BaseURL  string `mapstructure:"base_url"`
-	// APIKey 只允许来自环境变量注入，禁止写入配置文件与仓库。
-	APIKey string `mapstructure:"api_key"`
-	// APIKeyEnv 存放 API Key 的环境变量名；api_key 为空时按此变量名读取。
-	APIKeyEnv string `mapstructure:"api_key_env"`
-	// APIKeySource 记录 key 的来源（config / env:NAME / legacy:NAME），只用于启动日志，
-	// 不保存 key 本身，也不允许从 yaml 注入。
-	APIKeySource string        `mapstructure:"-"`
-	Model        string        `mapstructure:"model"`
-	Timeout      time.Duration `mapstructure:"timeout"`
-	MaxTokens    int           `mapstructure:"max_tokens"`
-	Temperature  float32       `mapstructure:"temperature"`
+	// Provider 固定为 mock，保留供调用计数兼容层使用。
+	Provider    string        `mapstructure:"provider"`
+	Timeout     time.Duration `mapstructure:"timeout"`
+	MaxTokens   int           `mapstructure:"max_tokens"`
+	Temperature float32       `mapstructure:"temperature"`
 	// HistoryLimit 允许带上的历史消息条数上限（Step 4 只用于多轮上下文预留）。
 	HistoryLimit int `mapstructure:"history_limit"`
 
@@ -101,33 +82,6 @@ type AIConfig struct {
 	MaxChunkChars int `mapstructure:"max_chunk_chars"`
 	// MaxRetries 结构化输出解析失败后的重试次数（不含首次），上限 2。
 	MaxRetries int `mapstructure:"max_retries"`
-	// BudgetFormatVersion 是预算账本写入版本（1=v1 兼容，2=v2 含 userId/day）。
-	// 必须与 epoch.writerVersion 相等，否则严格预算初始化拒绝启动（S-4）。
-	BudgetFormatVersion int `mapstructure:"budget_format_version"`
-
-	// apiKeyFromConfigFile 记录配置文件里是否写了非空 ai.api_key（与最终生效来源无关）。
-	// 只用于启动告警：配置文件可能被提交到版本库，命中即提示改用环境变量。不保存 key 内容。
-	apiKeyFromConfigFile bool
-}
-
-type aiPreset struct {
-	BaseURL string
-	Model   string
-}
-
-// aiPresets 国内主流大模型的 OpenAI 兼容端点与默认模型（openai 仅作备用）。
-//
-//	deepseek  DeepSeek 开放平台   platform.deepseek.com
-//	qwen      阿里云百炼/通义千问  bailian.console.aliyun.com
-//	glm       智谱 BigModel       open.bigmodel.cn
-//	moonshot  月之暗面 Kimi       platform.moonshot.cn
-var aiPresets = map[string]aiPreset{
-	"deepseek": {BaseURL: "https://api.deepseek.com/v1", Model: "deepseek-chat"},
-	"qwen":     {BaseURL: "https://dashscope.aliyuncs.com/compatible-mode/v1", Model: "qwen-plus"},
-	"glm":      {BaseURL: "https://open.bigmodel.cn/api/paas/v4", Model: "glm-4-flash"},
-	"moonshot": {BaseURL: "https://api.moonshot.cn/v1", Model: "moonshot-v1-8k"},
-	"openai":   {BaseURL: "https://api.openai.com/v1", Model: "gpt-4o-mini"},
-	"mock":     {},
 }
 
 // EnabledValue 返回 AI 问答开关的生效值，未配置时默认启用。
@@ -138,117 +92,10 @@ func (a *AIConfig) EnabledValue() bool {
 	return *a.Enabled
 }
 
-// resolveAPIKey 按「ai.api_key_env → 旧变量名 AIH_LLM_API_KEY」的顺序回填密钥。
-// 只在 Load 末尾调用：yaml / AIH_AI_API_KEY 已经填过值时保留原值，并记录来源用于启动日志。
-func (a *AIConfig) resolveAPIKey() {
-	if a.APIKey != "" {
-		if a.APIKeySource == "" {
-			a.APIKeySource = apiKeySourceConfig
-		}
-		return
-	}
-	if a.APIKeyEnv != "" {
-		if s := os.Getenv(a.APIKeyEnv); s != "" {
-			a.APIKey = s
-			a.APIKeySource = "env:" + a.APIKeyEnv
-			return
-		}
-	}
-	// 旧部署仍用 AIH_LLM_API_KEY：继续可用，但启动日志会提示迁移。
-	if a.APIKeyEnv != LegacyAPIKeyEnv {
-		if s := os.Getenv(LegacyAPIKeyEnv); s != "" {
-			a.APIKey = s
-			a.APIKeySource = "legacy:" + LegacyAPIKeyEnv
-		}
-	}
-}
-
-// DeprecatedAPIKeyEnv 返回命中的旧变量名；未命中返回空串，仅用于启动告警。
-func (a *AIConfig) DeprecatedAPIKeyEnv() string {
-	if name, ok := strings.CutPrefix(a.APIKeySource, "legacy:"); ok {
-		return name
-	}
-	return ""
-}
-
-// KeyState 返回启动日志用的密钥状态描述，只输出是否配置，绝不输出密钥内容。
-func (a *AIConfig) KeyState() string {
-	if a.APIKey != "" {
-		return "已配置"
-	}
-	return "未配置"
-}
-
-// APIKeyFromConfigFile 报告配置文件里是否写了非空 ai.api_key（与最终生效来源无关）。
-// 只供启动告警使用：配置文件可能被提交到版本库，命中即提示改用环境变量；不返回 key 内容。
-func (a *AIConfig) APIKeyFromConfigFile() bool {
-	return a.apiKeyFromConfigFile
-}
-
-// CheckStartupKey 启动期密钥校验：AI 启用且 provider 不是 mock 时必须能拿到 key。
-// allowNoKey 供无密钥环境显式豁免（AIH_AI_ALLOW_NO_KEY=1），避免离线开发被硬卡。
-func (a *AIConfig) CheckStartupKey(allowNoKey bool) error {
-	if !a.EnabledValue() || a.Provider == "mock" || a.APIKey != "" || allowNoKey {
-		return nil
-	}
-	return fmt.Errorf("config: ai.provider=%q 需要 API Key，但环境变量 %s 未配置；确需无密钥启动请设 AIH_AI_ALLOW_NO_KEY=1", a.Provider, a.APIKeyEnv)
-}
-
-// 生产真实 Provider 唯一授权目标（白名单单源）。
-// 冻结：provider/model/base_url 任一不一致都必须启动失败。
-// 扩展必须修改代码、通过新的安全审查并重新授权，不允许经 env/配置/请求参数覆盖。
-const (
-	AuthorizedAIProvider = "deepseek"
-	AuthorizedAIModel    = "deepseek-flash"
-	AuthorizedAIBaseURL  = "https://api.deepseek.com"
-)
-
-// CheckAuthorizedTarget 校验生产真实 Provider 是否落在唯一授权三元组内。
-// 豁免：AI 显式关闭；provider=mock（单元/集成测试与本地离线开发）。
-// 错误文案只包含配置目标与允许值，不包含 API Key，也不读取环境变量。
-func (a *AIConfig) CheckAuthorizedTarget() error {
-	if a == nil || !a.EnabledValue() {
-		return nil
-	}
-	if strings.EqualFold(strings.TrimSpace(a.Provider), "mock") {
-		return nil
-	}
-	provider := strings.ToLower(strings.TrimSpace(a.Provider))
-	model := strings.TrimSpace(a.Model)
-	baseURL := strings.TrimRight(strings.TrimSpace(a.BaseURL), "/")
-	if provider == AuthorizedAIProvider &&
-		model == AuthorizedAIModel &&
-		baseURL == AuthorizedAIBaseURL {
-		return nil
-	}
-	return fmt.Errorf(
-		"config: AI 生产目标未授权：provider=%q model=%q base_url=%q；只允许 provider=%s model=%s base_url=%s"+
-			"（扩展须修改代码并通过新的安全审查）",
-		provider, model, baseURL,
-		AuthorizedAIProvider, AuthorizedAIModel, AuthorizedAIBaseURL,
-	)
-}
-
-// ApplyDefaults 归一化 provider，并在 base_url / model 留空时按 provider 预置。
+// ApplyDefaults 固定本地 Mock Provider，并校验问答运行参数。
 // 参数越界属于配置错误：启动期直接失败，避免带病运行。
 func (a *AIConfig) ApplyDefaults() error {
-	a.Provider = strings.ToLower(strings.TrimSpace(a.Provider))
-	if a.Provider == "" {
-		a.Provider = "deepseek"
-	}
-	preset, ok := aiPresets[a.Provider]
-	if !ok {
-		return fmt.Errorf("config: 不支持的 ai.provider=%q（可选 deepseek/qwen/glm/moonshot/openai/mock）", a.Provider)
-	}
-	if a.BaseURL == "" {
-		a.BaseURL = preset.BaseURL
-	}
-	if a.Model == "" {
-		a.Model = preset.Model
-	}
-	if a.APIKeyEnv == "" {
-		a.APIKeyEnv = DefaultAPIKeyEnv
-	}
+	a.Provider = "mock"
 	if a.Timeout <= 0 {
 		a.Timeout = 30 * time.Second
 	}
@@ -320,6 +167,11 @@ type RAGConfig struct {
 	RerankTopK          int   `mapstructure:"rerank_top_k"`
 	RerankMaxTopK       int   `mapstructure:"rerank_max_top_k"`
 	MaxQueryChars       int   `mapstructure:"max_query_chars"`
+	// MinFaissScore 是证据相关性门控阈值（向量余弦相似度，PHASE16-R1）。
+	// 默认 0.55：在本项目 4 篇真实知识文档/12 切片上实测，相关问题 Top-1 ≥0.61、
+	// 域外问题 ≤0.41；语料或 embedding 模型变化后必须重新校准。
+	// 0 表示关闭门控（仅排障）；配置范围 [0,1]。
+	MinFaissScore float64 `mapstructure:"min_faiss_score"`
 }
 
 // RerankEnabledValue 返回重排序开关的生效值。
@@ -362,6 +214,12 @@ func (r *RAGConfig) ApplyDefaults() error {
 	if r.RerankMaxCandidates < 1 || r.RerankMaxCandidates > 50 {
 		return fmt.Errorf("config: rag.rerank_max_candidates 必须在 1~50 之间，当前 %d", r.RerankMaxCandidates)
 	}
+	if r.MinFaissScore < 0 {
+		return fmt.Errorf("config: rag.min_faiss_score 必须 >= 0，当前 %v", r.MinFaissScore)
+	}
+	if r.MinFaissScore > 1 {
+		return fmt.Errorf("config: rag.min_faiss_score 必须 <= 1，当前 %v", r.MinFaissScore)
+	}
 	if r.MaxQueryChars == 0 {
 		r.MaxQueryChars = 500
 	}
@@ -391,8 +249,8 @@ func Load(file string) (*Config, error) {
 	// 无法在 ApplyDefaults 里用零值补齐，因此默认值放在读取层。
 	v.SetDefault("ai.temperature", 0.3)
 	v.SetDefault("ai.max_retries", 1)
-	// budget_format_version 的 1 是安全默认（v1 兼容写），2 只能在 epoch 同步切换后启用。
-	v.SetDefault("ai.budget_format_version", 1)
+	// PHASE16-R1 证据相关性门控默认阈值（向量余弦）；语料/模型变化后需重新校准。
+	v.SetDefault("rag.min_faiss_score", 0.55)
 
 	if err := v.ReadInConfig(); err != nil {
 		return nil, fmt.Errorf("read config %s: %w", file, err)
@@ -402,30 +260,46 @@ func Load(file string) (*Config, error) {
 	if err := v.Unmarshal(cfg); err != nil {
 		return nil, fmt.Errorf("unmarshal config: %w", err)
 	}
-	// 在环境变量覆盖之前记录「配置文件里是否写了 key」：即使 env 最终胜出，
-	// 配置文件本身仍可能被提交，需要启动告警（只报存在性，不打印内容）。
-	yamlKeySet := cfg.AI.APIKey != ""
-
 	override := func(env string, dst *string) {
 		if s := os.Getenv(env); s != "" {
 			*dst = s
 		}
 	}
 	override("AIH_SERVER_MODE", &cfg.Server.Mode)
-	override("AIH_MYSQL_DSN", &cfg.MySQL.DSN)
 	override("AIH_REDIS_ADDR", &cfg.Redis.Addr)
-	override("AIH_REDIS_PASSWORD", &cfg.Redis.Password)
-	override("AIH_JWT_SECRET", &cfg.JWT.Secret)
-	if s := os.Getenv(DefaultAPIKeyEnv); s != "" {
-		cfg.AI.APIKey = s
-		cfg.AI.APIKeySource = "env:" + DefaultAPIKeyEnv
-	}
-	override("AIH_AI_BASE_URL", &cfg.AI.BaseURL)
-	override("AIH_AI_PROVIDER", &cfg.AI.Provider)
-	override("AIH_AI_MODEL", &cfg.AI.Model)
-	override("AIH_INTERNAL_TOKEN", &cfg.Internal.Token)
 	override("AIH_RAG_BASE_URL", &cfg.RAG.BaseURL)
-	override("AIH_RAG_INTERNAL_TOKEN", &cfg.RAG.InternalToken)
+
+	// P2-10-R6-D：敏感项统一支持 NAME 与 NAME_FILE 两种来源。
+	// _FILE 优先且 fail-closed；两者同时设置直接报错，禁止静默回退造成误配置。
+	// 解析失败（文件缺失/为空/冲突）一律拒绝启动，错误文案不含密钥内容。
+	for _, sec := range []struct {
+		env string
+		dst *string
+	}{
+		{"AIH_MYSQL_DSN", &cfg.MySQL.DSN},
+		{"AIH_REDIS_PASSWORD", &cfg.Redis.Password},
+		{"AIH_JWT_SECRET", &cfg.JWT.Secret},
+		{"AIH_INTERNAL_TOKEN", &cfg.Internal.Token},
+		{"AIH_RAG_INTERNAL_TOKEN", &cfg.RAG.InternalToken},
+	} {
+		value, _, err := resolveSecret(sec.env)
+		if err != nil {
+			return nil, err
+		}
+		if value != "" {
+			*sec.dst = value
+		}
+	}
+
+	// 远程 Provider 已移除：配置和宿主机环境都不能切换模型客户端。
+	cfg.AI.Provider = "mock"
+	if s := os.Getenv("AIH_RAG_MIN_FAISS_SCORE"); s != "" {
+		score, err := strconv.ParseFloat(s, 64)
+		if err != nil {
+			return nil, fmt.Errorf("config: AIH_RAG_MIN_FAISS_SCORE=%q 不是合法数字", s)
+		}
+		cfg.RAG.MinFaissScore = score
+	}
 	if s := os.Getenv("AIH_RAG_RERANK_ENABLED"); s != "" {
 		enabled, err := strconv.ParseBool(s)
 		if err != nil {
@@ -444,16 +318,13 @@ func Load(file string) (*Config, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
-	// 优先使用已注入的配置值，其次 api_key_env，最后兼容旧变量名。
-	cfg.AI.resolveAPIKey()
-	cfg.AI.apiKeyFromConfigFile = yamlKeySet
 	return cfg, nil
 }
 
 // Validate 负责启动期兜底：敏感配置缺失直接失败，避免带病上线。
 func (c *Config) Validate() error {
 	if len(c.JWT.Secret) < 32 {
-		return fmt.Errorf("config: jwt.secret 必须至少 32 字节（用 AIH_JWT_SECRET 注入）")
+		return fmt.Errorf("config: jwt.secret 必须至少 32 字节（用 AIH_JWT_SECRET 或 AIH_JWT_SECRET_FILE 注入）")
 	}
 	if c.MySQL.DSN == "" {
 		return fmt.Errorf("config: mysql.dsn 不能为空")
@@ -469,8 +340,6 @@ func (c *Config) Validate() error {
 	if c.RAG.InternalToken == "" {
 		c.RAG.InternalToken = c.Internal.Token
 	}
-	// ai.api_key 故意不做启动硬校验：AI 模块默认不启用，缺 Key 时只应在调用大模型时报错。
-	// 启动期由 main 打一条告警，避免本地/CI 因为没配第三方 Key 而完全起不来。
 	if c.Server.Addr == "" {
 		c.Server.Addr = ":8080"
 	}

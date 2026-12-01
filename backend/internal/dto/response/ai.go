@@ -30,8 +30,12 @@ type ConversationDetail struct {
 // Citation 一条经过服务端校验的知识来源。
 // 所有字段都由 Go 根据数据库记录组装，绝不直接采用模型返回的标题或链接。
 type Citation struct {
-	ChunkID       uint64 `json:"chunkId,string"`
-	DocumentID    uint64 `json:"documentId,string"`
+	ChunkID    uint64 `json:"chunkId,string"`
+	DocumentID uint64 `json:"documentId,string"`
+	// DocumentKey/ChunkIndex 是稳定文档身份与片段位置，均来自本轮实际进入
+	// Prompt 的切片和数据库文档记录，便于评测与审计不依赖数据库自增 id。
+	DocumentKey   string `json:"documentKey"`
+	ChunkIndex    uint32 `json:"chunkIndex"`
 	DocumentTitle string `json:"documentTitle"`
 	SourceName    string `json:"sourceName"`
 	SourceURL     string `json:"sourceUrl,omitempty"`
@@ -85,18 +89,25 @@ type ChatAnswer struct {
 	// EvidenceStatus: cited（全部引用已校验）| no_citation（回答无有效引用）| none（无证据）。
 	EvidenceStatus string `json:"evidenceStatus"`
 
-	// Mode: model（模型生成）| no_evidence（检索无资料，服务端兜底）| safety_fallback（模型不可用但命中危险症状）。
-	Mode       string        `json:"mode"`
+	// Mode: model（在线模型生成）| offline（本地知识库模板）|
+	// no_evidence（无有效证据，服务端固定拒答）| safety_fallback（模型不可用但命中危险症状）|
+	// agent_required（个人健康/运动问题需转至对应业务功能）。
+	Mode string `json:"mode"`
+	// Source: offline（本地健康知识库）| online（问安在线咨询）；历史消息可为空。
+	// 前端只据此展示来源，不根据模型名猜测。
+	Source     string        `json:"source,omitempty"`
 	Safety     *SafetyNotice `json:"safety,omitempty"`
 	DurationMS int64         `json:"durationMs"`
 }
 
 // AgentChatAnswer 固定三类能力的统一结果；授权范围和实际使用范围均由服务端决定。
+// ConsentMissing 列出本次仍缺失的授权维度：healthData（读取）/ thirdParty（第三方处理）。
 type AgentChatAnswer struct {
 	Intent             string               `json:"intent"`
 	NeedsClarification bool                 `json:"needsClarification,omitempty"`
 	Clarification      string               `json:"clarification,omitempty"`
 	ConsentRequired    bool                 `json:"consentRequired,omitempty"`
+	ConsentMissing     []string             `json:"consentMissing,omitempty"`
 	DataCategories     []string             `json:"dataCategories,omitempty"`
 	DataCategoriesUsed []string             `json:"dataCategoriesUsed,omitempty"`
 	DataInsufficient   bool                 `json:"dataInsufficient,omitempty"`

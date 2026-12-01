@@ -47,9 +47,18 @@ func adviceRecCount(t *testing.T, db *gorm.DB, uid uint64) int64 {
 	return count
 }
 
+func adviceDraftCount(t *testing.T, db *gorm.DB, uid uint64) int64 {
+	t.Helper()
+	var count int64
+	if err := db.Model(&entity.SportRecommendationDraft{}).Where("user_id = ?", uid).Count(&count).Error; err != nil {
+		t.Fatalf("统计运动建议草稿失败: %v", err)
+	}
+	return count
+}
+
 func flagsPtr(v []string) *[]string { return &v }
 
-// 1. 正常用户生成 low 建议并保存，计划不超出配置。
+// 1. 正常用户生成 low 草稿，确认后才保存正式建议；计划不超出配置。
 func TestSportRecommendationGenerateAndSave(t *testing.T) {
 	db := openSvcDB(t)
 	resetSvcTables(t, db)
@@ -65,8 +74,12 @@ func TestSportRecommendationGenerateAndSave(t *testing.T) {
 	if out.RiskLevel != string(service.SportRiskLow) {
 		t.Fatalf("风险等级 = %q, want low", out.RiskLevel)
 	}
-	if out.ID == nil || !out.Saved {
-		t.Fatalf("正常路径应保存并返回 id: id=%v saved=%v", out.ID, out.Saved)
+	// PHASE14 起：low 风险只生成待确认草稿，用户确认前不写正式建议。
+	if out.DraftID == nil || out.Status != entity.SportDraftPending || out.Saved || out.ID != nil {
+		t.Fatalf("low 风险应生成待确认草稿: draft=%v status=%q saved=%v id=%v", out.DraftID, out.Status, out.Saved, out.ID)
+	}
+	if adviceDraftCount(t, db, alice.ID) != 1 || adviceRecCount(t, db, alice.ID) != 0 {
+		t.Fatalf("生成阶段应只有 1 条草稿、0 条正式建议")
 	}
 	if len(out.Plan) != 1 {
 		t.Fatalf("low 应生成 1 条计划，实际 %d", len(out.Plan))
@@ -81,11 +94,19 @@ func TestSportRecommendationGenerateAndSave(t *testing.T) {
 	if out.Summary == "" || out.RuleVersion != "sport-risk-v1+sport-plan-v1" {
 		t.Fatalf("摘要/版本不符: %+v", out)
 	}
+
+	confirmed, err := svc.ConfirmRecommendationDraft(ctx, alice.ID, *out.DraftID)
+	if err != nil {
+		t.Fatalf("确认草稿失败: %v", err)
+	}
+	if confirmed.ID == nil || !confirmed.Saved {
+		t.Fatalf("确认后应保存正式建议: id=%v saved=%v", confirmed.ID, confirmed.Saved)
+	}
 	if adviceRecCount(t, db, alice.ID) != 1 {
-		t.Fatalf("建议未保存")
+		t.Fatalf("确认后正式建议未保存")
 	}
 	var saved entity.SportRecommendation
-	if err := db.Where("id = ? AND user_id = ?", *out.ID, alice.ID).First(&saved).Error; err != nil {
+	if err := db.Where("id = ? AND user_id = ?", *confirmed.ID, alice.ID).First(&saved).Error; err != nil {
 		t.Fatalf("读取已保存建议失败: %v", err)
 	}
 	if saved.RiskLevel != 1 {
@@ -130,7 +151,7 @@ func TestSportRecommendationWithoutConfigUnknown(t *testing.T) {
 	}
 }
 
-// 3. 有配置但无健康数据：unknown、空计划、可保存。
+// 3. 有配置但无健康数据：unknown、空计划；unknown 不得生成可确认草稿或正式建议。
 func TestSportRecommendationWithoutHealthDataUnknown(t *testing.T) {
 	db := openSvcDB(t)
 	resetSvcTables(t, db)
@@ -145,19 +166,15 @@ func TestSportRecommendationWithoutHealthDataUnknown(t *testing.T) {
 	if out.RiskLevel != string(service.SportRiskUnknown) || len(out.Plan) != 0 {
 		t.Fatalf("无健康数据应 unknown + 空计划: %+v", out)
 	}
-	if !out.Saved || out.ID == nil {
-		t.Fatalf("有配置时 unknown 分析结果应可保存: saved=%v", out.Saved)
+	if out.DraftID != nil || out.Saved || out.ID != nil {
+		t.Fatalf("unknown 不得生成可确认草稿或正式建议: draft=%v saved=%v id=%v", out.DraftID, out.Saved, out.ID)
 	}
-	var saved entity.SportRecommendation
-	if err := db.First(&saved, *out.ID).Error; err != nil {
-		t.Fatalf("读取保存结果失败: %v", err)
-	}
-	if saved.RiskLevel != 0 {
-		t.Fatalf("保存的风险等级 = %d, want 0(unknown)", saved.RiskLevel)
+	if adviceDraftCount(t, db, alice.ID) != 0 || adviceRecCount(t, db, alice.ID) != 0 {
+		t.Fatalf("unknown 不应落库")
 	}
 }
 
-// 4. 用户明确报告高风险症状：high、空计划、必须就医、可保存。
+// 4. 用户明确报告高风险症状：high、空计划、必须就医；不得生成可确认草稿。
 func TestSportRecommendationHighRiskSymptom(t *testing.T) {
 	db := openSvcDB(t)
 	resetSvcTables(t, db)
@@ -184,8 +201,14 @@ func TestSportRecommendationHighRiskSymptom(t *testing.T) {
 	if !found {
 		t.Fatalf("缺少高风险安全提示: %+v", out.Warnings)
 	}
-	if !out.Saved || len(out.SymptomFlags) != 1 || out.SymptomFlags[0] != "chest_pain" {
-		t.Fatalf("高风险结果未保存或症状未回显: saved=%v flags=%+v", out.Saved, out.SymptomFlags)
+	if out.DraftID != nil || out.Saved || out.ID != nil {
+		t.Fatalf("high 不得生成可确认草稿或正式建议: draft=%v saved=%v id=%v", out.DraftID, out.Saved, out.ID)
+	}
+	if len(out.SymptomFlags) != 1 || out.SymptomFlags[0] != "chest_pain" {
+		t.Fatalf("高风险症状未回显: %+v", out.SymptomFlags)
+	}
+	if adviceDraftCount(t, db, alice.ID) != 0 || adviceRecCount(t, db, alice.ID) != 0 {
+		t.Fatalf("high 不应落库")
 	}
 }
 
@@ -323,12 +346,15 @@ func TestSportRecommendationSymptomFlagsSemantics(t *testing.T) {
 		t.Fatalf("显式空数组应为空: %+v", outEmpty.SymptomFlags)
 	}
 
-	var nilRow, emptyRow entity.SportRecommendation
-	if err := db.Select("symptom_flags").First(&nilRow, *outNil.ID).Error; err != nil {
-		t.Fatalf("读取 nil 症状记录失败: %v", err)
+	if outNil.DraftID == nil || outEmpty.DraftID == nil {
+		t.Fatalf("low 风险应生成草稿: nilDraft=%v emptyDraft=%v", outNil.DraftID, outEmpty.DraftID)
 	}
-	if err := db.Select("symptom_flags").First(&emptyRow, *outEmpty.ID).Error; err != nil {
-		t.Fatalf("读取空数组症状记录失败: %v", err)
+	var nilRow, emptyRow entity.SportRecommendationDraft
+	if err := db.Select("symptom_flags").First(&nilRow, *outNil.DraftID).Error; err != nil {
+		t.Fatalf("读取 nil 症状草稿失败: %v", err)
+	}
+	if err := db.Select("symptom_flags").First(&emptyRow, *outEmpty.DraftID).Error; err != nil {
+		t.Fatalf("读取空数组症状草稿失败: %v", err)
 	}
 	if len(nilRow.SymptomFlags) != 0 {
 		t.Fatalf("未填写症状应保存 NULL，实际 %q", string(nilRow.SymptomFlags))
@@ -353,8 +379,11 @@ func TestSportRecommendationSnapshotMinimal(t *testing.T) {
 	if out.HealthSnapshot == nil || len(out.HealthSnapshot.Metrics) == 0 {
 		t.Fatalf("快照为空: %+v", out.HealthSnapshot)
 	}
-	var saved entity.SportRecommendation
-	if err := db.Select("health_snapshot").First(&saved, *out.ID).Error; err != nil {
+	if out.DraftID == nil {
+		t.Fatalf("low 风险应生成草稿: %+v", out)
+	}
+	var saved entity.SportRecommendationDraft
+	if err := db.Select("health_snapshot").First(&saved, *out.DraftID).Error; err != nil {
 		t.Fatalf("读取快照失败: %v", err)
 	}
 	raw := strings.ToLower(string(saved.HealthSnapshot))
@@ -403,26 +432,43 @@ func TestSportRecommendationUserIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("bob 生成失败: %v", err)
 	}
+	if aOut.DraftID == nil || bOut.DraftID == nil {
+		t.Fatalf("双方都应生成草稿: alice=%v bob=%v", aOut.DraftID, bOut.DraftID)
+	}
+	if adviceDraftCount(t, db, alice.ID) != 1 || adviceDraftCount(t, db, bob.ID) != 1 {
+		t.Fatalf("草稿归属错误")
+	}
+	if adviceRecCount(t, db, alice.ID) != 0 || adviceRecCount(t, db, bob.ID) != 0 {
+		t.Fatalf("确认前不应有正式建议")
+	}
+	aConfirmed, err := svc.ConfirmRecommendationDraft(ctx, alice.ID, *aOut.DraftID)
+	if err != nil || aConfirmed.ID == nil {
+		t.Fatalf("alice 确认失败: id=%v err=%v", aConfirmed, err)
+	}
+	bConfirmed, err := svc.ConfirmRecommendationDraft(ctx, bob.ID, *bOut.DraftID)
+	if err != nil || bConfirmed.ID == nil {
+		t.Fatalf("bob 确认失败: id=%v err=%v", bConfirmed, err)
+	}
 	if adviceRecCount(t, db, alice.ID) != 1 || adviceRecCount(t, db, bob.ID) != 1 {
-		t.Fatalf("生成结果归属错误")
+		t.Fatalf("正式建议归属错误")
 	}
 
 	aList, aTotal, err := svc.ListRecommendations(ctx, alice.ID, request.SportRecommendationQuery{})
 	if err != nil || aTotal != 1 || len(aList) != 1 {
 		t.Fatalf("alice 列表 = (%d, %d, %v), want 1 条", len(aList), aTotal, err)
 	}
-	if aList[0].ID != *aOut.ID {
+	if aList[0].ID != *aConfirmed.ID {
 		t.Fatalf("alice 列表出现他人记录: %+v", aList[0])
 	}
 	bList, bTotal, err := svc.ListRecommendations(ctx, bob.ID, request.SportRecommendationQuery{})
-	if err != nil || bTotal != 1 || len(bList) != 1 || bList[0].ID != *bOut.ID {
+	if err != nil || bTotal != 1 || len(bList) != 1 || bList[0].ID != *bConfirmed.ID {
 		t.Fatalf("bob 列表异常: total=%d list=%+v err=%v", bTotal, bList, err)
 	}
 
-	if _, err := svc.GetRecommendation(ctx, bob.ID, *aOut.ID); !errors.Is(err, errcode.ErrSportRecommendationNotFound) {
+	if _, err := svc.GetRecommendation(ctx, bob.ID, *aConfirmed.ID); !errors.Is(err, errcode.ErrSportRecommendationNotFound) {
 		t.Fatalf("bob 读 alice 详情错误 = %v, want 50002", err)
 	}
-	if _, err := svc.GetRecommendation(ctx, alice.ID, *bOut.ID); !errors.Is(err, errcode.ErrSportRecommendationNotFound) {
+	if _, err := svc.GetRecommendation(ctx, alice.ID, *bConfirmed.ID); !errors.Is(err, errcode.ErrSportRecommendationNotFound) {
 		t.Fatalf("alice 读 bob 详情错误 = %v, want 50002", err)
 	}
 }
@@ -443,8 +489,15 @@ func TestSportRecommendationHistoryPagination(t *testing.T) {
 		if err != nil {
 			t.Fatalf("生成第 %d 条失败: %v", i, err)
 		}
-		ids = append(ids, *out.ID)
-		if err := db.Model(&entity.SportRecommendation{}).Where("id = ?", *out.ID).
+		if out.DraftID == nil {
+			t.Fatalf("第 %d 条未生成草稿", i)
+		}
+		confirmed, err := svc.ConfirmRecommendationDraft(ctx, alice.ID, *out.DraftID)
+		if err != nil || confirmed.ID == nil {
+			t.Fatalf("确认第 %d 条失败: id=%v err=%v", i, confirmed, err)
+		}
+		ids = append(ids, *confirmed.ID)
+		if err := db.Model(&entity.SportRecommendation{}).Where("id = ?", *confirmed.ID).
 			Update("generated_at", base.Add(time.Duration(i)*time.Minute)).Error; err != nil {
 			t.Fatalf("调整生成时间失败: %v", err)
 		}
@@ -473,9 +526,16 @@ func TestSportRecommendationHistorySnapshotConsistent(t *testing.T) {
 	svc := newSportAdviceService(db)
 	ctx := context.Background()
 
-	created, err := svc.GenerateRecommendation(ctx, alice.ID, request.SportRecommendationCreateReq{HealthDataConsent: true})
+	draft, err := svc.GenerateRecommendation(ctx, alice.ID, request.SportRecommendationCreateReq{HealthDataConsent: true})
 	if err != nil {
 		t.Fatalf("生成失败: %v", err)
+	}
+	if draft.DraftID == nil {
+		t.Fatalf("low 风险未生成草稿")
+	}
+	created, err := svc.ConfirmRecommendationDraft(ctx, alice.ID, *draft.DraftID)
+	if err != nil || created.ID == nil {
+		t.Fatalf("确认草稿失败: id=%v err=%v", created, err)
 	}
 	detail, err := svc.GetRecommendation(ctx, alice.ID, *created.ID)
 	if err != nil {
@@ -510,7 +570,7 @@ func TestSportRecommendationNotFound(t *testing.T) {
 	}
 }
 
-// 14. 保存失败时返回内部错误，不能返回成功结果。
+// 14. 草稿保存失败时返回内部错误，不能返回成功结果。
 func TestSportRecommendationSaveFailureNotSuccess(t *testing.T) {
 	db := openSvcDB(t)
 	resetSvcTables(t, db)
@@ -519,9 +579,9 @@ func TestSportRecommendationSaveFailureNotSuccess(t *testing.T) {
 	svc := newSportAdviceService(db)
 	ctx := context.Background()
 
-	callbackName := "test:fail_sport_recommendation_insert"
+	callbackName := "test:fail_sport_recommendation_draft_insert"
 	if err := db.Callback().Create().Before("gorm:create").Register(callbackName, func(tx *gorm.DB) {
-		if tx.Statement != nil && tx.Statement.Table == "sport_recommendation" {
+		if tx.Statement != nil && tx.Statement.Table == "sport_recommendation_draft" {
 			tx.AddError(errors.New("forced insert failure"))
 		}
 	}); err != nil {
@@ -536,7 +596,7 @@ func TestSportRecommendationSaveFailureNotSuccess(t *testing.T) {
 	if !errors.Is(err, errcode.ErrInternal) {
 		t.Fatalf("保存失败错误 = %v, want 10004", err)
 	}
-	if adviceRecCount(t, db, alice.ID) != 0 {
+	if adviceDraftCount(t, db, alice.ID) != 0 || adviceRecCount(t, db, alice.ID) != 0 {
 		t.Fatalf("保存失败仍写入了记录")
 	}
 }

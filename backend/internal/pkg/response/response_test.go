@@ -36,6 +36,40 @@ func TestFailDoesNotLeakInternalDetail(t *testing.T) {
 	}
 }
 
+// TestFailInternalErrorContract：内部故障与上游限流不得被误映射为其他业务错误。
+func TestFailInternalErrorContract(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	cases := []struct {
+		name       string
+		err        error
+		wantStatus int
+		wantCode   int
+	}{
+		{"AI 内部故障", errcode.ErrAIUnavailable.WithDetail("internal"), http.StatusServiceUnavailable, 60002},
+		{"预算状态不可用（未配置/部署问题）", errcode.ErrAINotConfigured, http.StatusServiceUnavailable, 60003},
+		{"其他内部错误（非 errcode）", errors.New("unexpected failure"), http.StatusInternalServerError, 10004},
+		{"上游限流（非预算额度）", errcode.ErrAIRateLimited, http.StatusTooManyRequests, 60004},
+	}
+	for _, tc := range cases {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		Fail(c, tc.err)
+		if w.Code != tc.wantStatus {
+			t.Errorf("%s: http status=%d, want %d", tc.name, w.Code, tc.wantStatus)
+		}
+		var got Body
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+			t.Fatalf("%s: 解析响应失败: %v", tc.name, err)
+		}
+		if got.Code != tc.wantCode {
+			t.Errorf("%s: code=%d, want %d (body=%s)", tc.name, got.Code, tc.wantCode, w.Body.String())
+		}
+		if strings.Contains(w.Body.String(), "/app/") {
+			t.Errorf("%s: 响应泄露预算内部信息: %s", tc.name, w.Body.String())
+		}
+	}
+}
+
 func TestHTTPStatus(t *testing.T) {
 	cases := []struct {
 		name string

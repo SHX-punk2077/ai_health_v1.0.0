@@ -29,6 +29,8 @@ type RerankScorer interface {
 // currentChunkValidator 回表校验切片是否仍然有效（生产实现是 *repository.KnowledgeRepo）。
 type currentChunkValidator interface {
 	ValidateCurrentChunks(ctx context.Context, scope string, ownerUserID *uint64, ids []uint64) ([]entity.KnowledgeChunk, error)
+	// DocumentKeysByIDs 补充稳定业务键，仅用于结果标识与评测，不参与有效性判断。
+	DocumentKeysByIDs(ctx context.Context, ids []uint64) (map[uint64]string, error)
 }
 
 const (
@@ -48,6 +50,37 @@ const (
 	retrievalDefaultCandidates = 30
 	retrievalDefaultMaxQuery   = 500
 	retrievalMaxCandidates     = 50
+
+	// retrievalDefaultMinFaissScore 是证据相关性门控的默认阈值（PHASE16-R1）。
+	// 依据：在本项目 5 篇真实知识文档 / 18 切片上实测（PHASE16-FINAL 复测），
+	// 相关问题的 Top-1 余弦相似度多数 ≥0.55，而完全域外问题 ≤0.47；
+	// 0.55 位于两者之间且两侧保留余量。该阈值只在本语料与该 embedding 模型
+	// （bge-small-zh-v1.5）下成立，语料或模型变化后必须重新校准。
+	retrievalDefaultMinFaissScore = 0.55
+
+	// 灰区词法佐证（PHASE16-FINAL，U3 校准）。
+	//
+	// 实测：FAISS 余弦落在 [0.55, 0.58) 的候选里，既有真正相关的短问句
+	// （如“甘油三酯高是不是吃油太多” 0.5643，BM25 第 2 名），也有仅因
+	// “血/正常值”字面相近而误命中的无证据问题（“血尿酸正常值” 0.5687，BM25 缺失）。
+	// 因此灰区内要求同一片段至少有一个 BM25 词法命中（rank 存在且 score>0），
+	// 否则丢弃；0.58 以上不再额外要求。全局阈值仍为 0.55，不下调。
+	retrievalLexicalCorroborationFaiss = 0.58
+
+	// 双通道领先救援（PHASE16-FINAL，U2 根因修复）。
+	//
+	// 问题：短关键词式问题（如“隐形盐藏在哪些食物里”）的 FAISS 余弦可能只有
+	// 0.53，低于语义阈值，但该切片同时是 FAISS 第 1 名、BM25 第 1 名、RRF 第 1 名。
+	// 只用 FAISS 一个信号判定会把“两个独立通道都排第一”的强证据误杀。
+	//
+	// 规则：仅当同一个切片同时满足下列全部条件时才保留——
+	//   - FAISS rank == 1 且 BM25 rank == 1（两个通道独立一致领先）；
+	//   - BM25 score >= 1.5（排除仅命中常见字词的低分噪声）；
+	//   - FAISS score >= 0.45（保留最低语义相似度底线）。
+	// 这不是全局降阈值：单通道领先、分数缺失（derefFloat 归一为 0）或
+	// BM25 缺失的条目仍然 fail-closed。
+	retrievalLexicalRescueMinFaiss = 0.45
+	retrievalLexicalRescueMinBM25  = 1.5
 )
 
 // RetrievalConfig 检索服务的运行参数，零值由 normalizeConfig 补齐。
@@ -57,6 +90,9 @@ type RetrievalConfig struct {
 	DefaultTopK   int  // 请求未指定 topK 时的默认值
 	MaxTopK       int  // 允许请求的最大 topK，超出直接 400
 	MaxQueryChars int  // query 字符数上限（按 rune 计）
+	// MinFaissScore 是证据相关性门控阈值（向量余弦相似度）。
+	// <=0 表示关闭门控（仅用于排障/对照，不作为默认）。
+	MinFaissScore float64
 }
 
 // RetrievalItem 单条检索结果。
@@ -64,7 +100,10 @@ type RetrievalConfig struct {
 // DocumentID/DocumentVersion/ChunkIndex/ContentHash 一律以 MySQL 回表结果为准，
 // 不信任 Python Sidecar 返回的文档状态；Faiss/Bm25 通道可能缺席，故用指针表示 null。
 type RetrievalItem struct {
-	ChunkID         uint64   `json:"chunkId"`
+	ChunkID uint64 `json:"chunkId"`
+	// DocumentKey 是文档稳定业务键（doc_key），由回表查询补充；
+	// 用于评测/引用与数据库自增 id 解耦，不参与有效性判断。
+	DocumentKey     string   `json:"documentKey,omitempty"`
 	DocumentID      uint64   `json:"documentId"`
 	DocumentVersion uint32   `json:"documentVersion"`
 	ChunkIndex      uint32   `json:"chunkIndex"`
@@ -81,16 +120,18 @@ type RetrievalItem struct {
 
 // RetrievalResult 检索结果：mode 区分最终排序依据，degraded 标记是否从 rerank 降级。
 type RetrievalResult struct {
-	Mode           string          `json:"mode"`
-	Degraded       bool            `json:"degraded"`
-	DegradedReason string          `json:"degradedReason,omitempty"`
-	IndexVersionID string          `json:"indexVersionId"`
-	CandidateCount int             `json:"candidateCount"`
-	Returned       int             `json:"returned"`
-	HybridMS       float64         `json:"hybridMs"`
-	RerankMS       float64         `json:"rerankMs"`
-	TotalMS        float64         `json:"totalMs"`
-	Items          []RetrievalItem `json:"items"`
+	Mode           string `json:"mode"`
+	Degraded       bool   `json:"degraded"`
+	DegradedReason string `json:"degradedReason,omitempty"`
+	IndexVersionID string `json:"indexVersionId"`
+	CandidateCount int    `json:"candidateCount"`
+	Returned       int    `json:"returned"`
+	// GatedOut 是被证据相关性门控丢弃的候选数（PHASE16-R1），仅用于日志与验收，不进入 API 响应。
+	GatedOut int             `json:"gatedOut,omitempty"`
+	HybridMS float64         `json:"hybridMs"`
+	RerankMS float64         `json:"rerankMs"`
+	TotalMS  float64         `json:"totalMs"`
+	Items    []RetrievalItem `json:"items"`
 }
 
 // KnowledgeRetrievalService 编排「混合检索 → Cross-Encoder 重排序 → 回表校验 → 降级」。
@@ -177,7 +218,8 @@ func (s *KnowledgeRetrievalService) Retrieve(ctx context.Context, query string, 
 	}
 
 	if !s.cfg.Enabled {
-		items := itemsFromHits(hits, topK)
+		items, gatedOut := s.applyRelevanceGate(itemsFromHits(hits, topK))
+		result.GatedOut = gatedOut
 		filtered, err := s.keepCurrentChunks(ctx, items)
 		if err != nil {
 			return nil, err
@@ -226,6 +268,11 @@ func (s *KnowledgeRetrievalService) Retrieve(ctx context.Context, query string, 
 	}
 
 	items, ok := itemsFromRerank(reranked, hitsByID, rerankTopK)
+	if ok {
+		var gatedOut int
+		items, gatedOut = s.applyRelevanceGate(items)
+		result.GatedOut = gatedOut
+	}
 	if !ok {
 		reason := retrievalDegradeInvalid
 		logRetrieval("重排序结果非法，降级为 RRF", retrievalModeRRF, reason, hybridMS, rerankMS, len(candidates))
@@ -252,7 +299,8 @@ func (s *KnowledgeRetrievalService) Retrieve(ctx context.Context, query string, 
 // degradeToRRF 用混合检索原始顺序构造降级结果，并同样做一次回表校验。
 // 降级结果保持 hybrid hits 的原始顺序（rrfRank 1..n），不能因为 rerank 失败而重排。
 func (s *KnowledgeRetrievalService) degradeToRRF(ctx context.Context, started time.Time, base *RetrievalResult, hits []rag.HybridHit, topK int, reason string) (*RetrievalResult, error) {
-	items := itemsFromHits(hits, topK)
+	items, gatedOut := s.applyRelevanceGate(itemsFromHits(hits, topK))
+	base.GatedOut = gatedOut
 	filtered, err := s.keepCurrentChunks(ctx, items)
 	if err != nil {
 		return nil, err
@@ -264,6 +312,58 @@ func (s *KnowledgeRetrievalService) degradeToRRF(ctx context.Context, started ti
 	base.Returned = len(filtered)
 	base.TotalMS = millisSince(started)
 	return base, nil
+}
+
+// applyRelevanceGate 丢弃不满足相关性证据的候选（PHASE16-R1 门控 + PHASE16-FINAL 词法救援）。
+//
+// 设计取舍（最小实现，不引入新模型或新服务）：
+//   - 主通道只使用混合检索已经返回的 FAISS 余弦相似度，不新增第二次模型调用；
+//   - 分数缺失（nil 经 derefFloat 归一为 0）一律视为不合格 —— fail-closed：
+//     宁可不给证据，也不把无法判断相关性的资料当作回答依据；
+//   - 灰区 [MinFaissScore, 0.58) 内要求同一片段有 BM25 词法佐证：单纯语义相近
+//     不足以把“血尿酸正常值”这类问题误接到“血糖正常值”片段；
+//   - 另一个例外是双通道领先救援：同一片段同时是 FAISS 与 BM25 的第 1 名，
+//     且 BM25 分数达到下限、FAISS 分数不低于救援底线。两个独立通道一致领先
+//     本身就是相关性证据，不是“放宽全局阈值”；
+//   - 阈值 <=0 时关闭门控（仅用于排障/对照，生产默认 0.55）。
+//
+// 返回保留项与被丢弃数量，便于日志与验收核对。
+func (s *KnowledgeRetrievalService) applyRelevanceGate(items []RetrievalItem) ([]RetrievalItem, int) {
+	threshold := s.cfg.MinFaissScore
+	if threshold <= 0 || len(items) == 0 {
+		return items, 0
+	}
+	kept := make([]RetrievalItem, 0, len(items))
+	for _, item := range items {
+		if s.passesRelevanceGate(item) {
+			kept = append(kept, item)
+		}
+	}
+	return kept, len(items) - len(kept)
+}
+
+// passesRelevanceGate 单个候选的门控判定（三条路径共用，语义固定）。
+func (s *KnowledgeRetrievalService) passesRelevanceGate(item RetrievalItem) bool {
+	if item.FaissScore >= s.cfg.MinFaissScore {
+		if item.FaissScore >= retrievalLexicalCorroborationFaiss ||
+			(item.Bm25Rank != nil && item.Bm25Score > 0) {
+			return true
+		}
+	}
+	return isDualChannelLeader(item)
+}
+
+// isDualChannelLeader 判断片段是否同时领先于 FAISS 与 BM25 两个通道。
+// 任何一路缺失或低于下限都返回 false（fail-closed）。
+func isDualChannelLeader(item RetrievalItem) bool {
+	if item.FaissRank == nil || *item.FaissRank != 1 {
+		return false
+	}
+	if item.Bm25Rank == nil || *item.Bm25Rank != 1 {
+		return false
+	}
+	return item.Bm25Score >= retrievalLexicalRescueMinBM25 &&
+		item.FaissScore >= retrievalLexicalRescueMinFaiss
 }
 
 // keepCurrentChunks 回表校验并过滤已失效切片；全部失效时返回空列表且不报错。
@@ -295,8 +395,19 @@ func (s *KnowledgeRetrievalService) validateCurrent(ctx context.Context, items [
 		return nil, 0, 0, normalizeRetrievalDBError(err)
 	}
 	byID := make(map[uint64]entity.KnowledgeChunk, len(chunks))
+	docIDs := make([]uint64, 0, len(chunks))
+	seenDoc := make(map[uint64]struct{}, len(chunks))
 	for i := range chunks {
 		byID[chunks[i].ID] = chunks[i]
+		if _, ok := seenDoc[chunks[i].DocumentID]; ok {
+			continue
+		}
+		seenDoc[chunks[i].DocumentID] = struct{}{}
+		docIDs = append(docIDs, chunks[i].DocumentID)
+	}
+	docKeys, err := s.validator.DocumentKeysByIDs(ctx, docIDs)
+	if err != nil {
+		return nil, 0, 0, normalizeRetrievalDBError(err)
 	}
 	filtered := make([]RetrievalItem, 0, len(items))
 	for i := range items {
@@ -305,6 +416,7 @@ func (s *KnowledgeRetrievalService) validateCurrent(ctx context.Context, items [
 			continue
 		}
 		item := items[i]
+		item.DocumentKey = docKeys[chunk.DocumentID]
 		item.DocumentID = chunk.DocumentID
 		item.DocumentVersion = chunk.DocumentVersion
 		item.ChunkIndex = chunk.ChunkIndex
@@ -424,6 +536,12 @@ func normalizeRetrievalConfig(cfg RetrievalConfig) RetrievalConfig {
 	}
 	if cfg.MaxCandidates < cfg.DefaultTopK {
 		cfg.MaxCandidates = cfg.DefaultTopK
+	}
+	if cfg.MinFaissScore < 0 {
+		cfg.MinFaissScore = 0
+	}
+	if cfg.MinFaissScore > 1 {
+		cfg.MinFaissScore = 1
 	}
 	if cfg.MaxQueryChars <= 0 {
 		cfg.MaxQueryChars = retrievalDefaultMaxQuery

@@ -36,9 +36,13 @@ const SystemPrompt = `你是「AI 健康」应用中的健康知识辅助问答�
 
 // Chunk 一条进入 Prompt 的知识片段。
 type Chunk struct {
-	Index       int
-	ChunkID     uint64
-	DocumentID  uint64
+	Index      int
+	ChunkID    uint64
+	DocumentID uint64
+	// DocumentKey/ChunkIndex 用于把引用关联到稳定业务键与原始片段位置，
+	// 不参与 Prompt 渲染，也不会改变模型可见文本。
+	DocumentKey string
+	ChunkIndex  uint32
 	Title       string
 	SourceName  string
 	SourceURL   string

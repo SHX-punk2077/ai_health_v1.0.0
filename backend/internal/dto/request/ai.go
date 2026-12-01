@@ -22,12 +22,16 @@ type ChatReq struct {
 	Stream bool `json:"stream"`
 }
 
-// AgentChatReq 是统一聊天入口请求。健康数据授权仅覆盖当前请求，指标范围不由客户端指定。
+// AgentChatReq 是统一聊天入口请求。
+// 两个授权字段都只覆盖当前请求，默认 false；缺失即视为未授权。
+// HealthDataConsent 允许读取个人健康数据；HealthThirdPartyConsent 允许把本次必要的
+// 个人健康数据发送给第三方模型处理。二者必须同时为 true 才会读取与发送。
 type AgentChatReq struct {
-	ConversationID    string   `json:"conversationId" binding:"omitempty,max=20"`
-	Message           string   `json:"message" binding:"required,min=1,max=8000"`
-	HealthDataConsent bool     `json:"healthDataConsent"`
-	SymptomFlags      []string `json:"symptomFlags" binding:"max=10,dive,oneof=chest_pain chest_tightness dyspnea syncope severe_dizziness palpitation"`
+	ConversationID          string   `json:"conversationId" binding:"omitempty,max=20"`
+	Message                 string   `json:"message" binding:"required,min=1,max=8000"`
+	HealthDataConsent       bool     `json:"healthDataConsent"`
+	HealthThirdPartyConsent bool     `json:"healthThirdPartyConsent"`
+	SymptomFlags            []string `json:"symptomFlags" binding:"max=10,dive,oneof=chest_pain chest_tightness dyspnea syncope severe_dizziness palpitation"`
 }
 
 // UnmarshalJSON 让 conversationId 同时接受 JSON 数字与字符串。
