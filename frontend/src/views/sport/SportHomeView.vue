@@ -48,9 +48,9 @@ async function load() {
   typesError.value = ''
 
   const [configResult, latestResult, typesResult] = await Promise.allSettled([
-    getSportConfig(),
-    listRecommendations({ page: 1, pageSize: 1 }),
-    listSportTypes(),
+    getSportConfig({ silent: true }),
+    listRecommendations({ page: 1, pageSize: 1 }, { silent: true }),
+    listSportTypes({ silent: true }),
   ])
 
   if (configResult.status === 'fulfilled') {

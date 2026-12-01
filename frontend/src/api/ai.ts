@@ -39,6 +39,8 @@ export interface ChatSafetyNotice {
   notice: string
 }
 
+export type ChatMode = 'model' | 'no_evidence' | 'safety_fallback' | 'offline' | 'agent_required'
+
 export interface ChatAnswer {
   conversationId: string
   userMessageId: string
@@ -54,7 +56,9 @@ export interface ChatAnswer {
   } | null
   insufficientEvidence: boolean
   evidenceStatus: 'cited' | 'no_citation' | 'none'
-  mode: 'model' | 'no_evidence' | 'safety_fallback'
+  mode: ChatMode
+  /** offline=本地健康知识库；online=历史远程来源；历史消息可能为空。 */
+  source?: 'offline' | 'online' | string
   safety?: ChatSafetyNotice
   durationMs: number
 }
@@ -64,7 +68,10 @@ export type AgentIntent = 'KNOWLEDGE_QA' | 'PERSONAL_HEALTH' | 'SPORT_RECOMMENDA
 export interface AgentChatRequest {
   conversationId?: string
   message: string
+  /** 允许本次读取个人健康数据；默认 false，且不跨请求复用。 */
   healthDataConsent?: boolean
+  /** 允许把本次必要的个人健康数据发送给第三方模型处理；默认 false。 */
+  healthThirdPartyConsent?: boolean
   symptomFlags?: SportSymptomFlag[]
 }
 
@@ -73,6 +80,8 @@ export interface AgentChatAnswer {
   needsClarification?: boolean
   clarification?: string
   consentRequired?: boolean
+  /** 仍缺失的授权维度：healthData（读取）/ thirdParty（第三方处理）。 */
+  consentMissing?: Array<'healthData' | 'thirdParty'>
   dataCategories?: string[]
   dataCategoriesUsed?: string[]
   dataInsufficient?: boolean
@@ -80,8 +89,16 @@ export interface AgentChatAnswer {
   sportDraft?: SportRecommendation
 }
 
+
 export function listConversations(params: { page?: number; pageSize?: number }) {
   return http<PageData<Conversation>>({ url: '/ai/conversations', method: 'get', params })
+}
+
+export function deleteConversation(id: string) {
+  return http<{ deleted: boolean }>({
+    url: '/ai/conversations/' + encodeURIComponent(id),
+    method: 'delete',
+  })
 }
 
 export function createConversation(title?: string) {
@@ -96,18 +113,34 @@ export function listMessages(cid: string, params: { page?: number; pageSize?: nu
   })
 }
 
-export function chat(payload: ChatRequest) {
+export function chat(payload: ChatRequest, signal?: AbortSignal) {
+  // 对话页自己展示内联错误，silent 避免拦截器再弹一次 toast。
   return http<ChatAnswer>({
     url: '/ai/chat',
     method: 'post',
     data: payload,
+    signal,
+    silent: true,
   })
 }
 
-export function agentChat(payload: AgentChatRequest) {
+export function agentChat(payload: AgentChatRequest, signal?: AbortSignal) {
   return http<AgentChatAnswer>({
     url: '/ai/agent/chat',
     method: 'post',
     data: payload,
+    signal,
+    silent: true,
+  })
+}
+
+/** 问安默认离线问答：本地 RAG + 规则/模板，不调用模型。 */
+export function offlineChat(payload: ChatRequest, signal?: AbortSignal) {
+  return http<ChatAnswer>({
+    url: '/ai/offline/chat',
+    method: 'post',
+    data: payload,
+    signal,
+    silent: true,
   })
 }

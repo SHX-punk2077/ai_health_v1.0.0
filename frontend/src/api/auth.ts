@@ -30,10 +30,6 @@ export function profile() {
   return http<UserInfo>({ url: '/auth/profile', method: 'get' })
 }
 
-export function refreshToken(token: string) {
-  return http<LoginResult>({ url: '/auth/refresh', method: 'post', data: { refreshToken: token } })
-}
-
 export interface ChangePasswordPayload {
   oldPassword: string
   newPassword: string

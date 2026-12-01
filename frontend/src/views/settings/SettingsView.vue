@@ -193,7 +193,7 @@ const privacyItems = [
   {
     icon: Lock,
     title: '个人健康咨询逐次授权',
-    desc: '每次向 AI 助手发起个人健康咨询前，都需要你单独确认；拒绝授权时不会读取个人健康数据。',
+    desc: '每次向问安发起个人健康咨询前，都需要你单独确认；拒绝授权时不会读取个人健康数据。',
   },
   {
     icon: ChatDotRound,
@@ -342,7 +342,7 @@ const privacyItems = [
             </button>
             <button type="button" class="shortcut" @click="router.push('/ai/chat')">
               <span class="shortcut__icon"><el-icon><ChatDotRound /></el-icon></span>
-              <div><strong>AI 健康助手</strong><span>知识问答与个人健康咨询</span></div>
+              <div><strong>问安</strong><span>知识问答与个人健康咨询</span></div>
             </button>
           </div>
         </SectionCard>
@@ -499,6 +499,9 @@ const privacyItems = [
 .shortcut:hover {
   background: var(--brand-sage-50);
 }
+/* 图标方块：inline-flex 居中，图标按 1em 铺满方块。
+   注意：下面文案样式必须写成 .shortcut > div > span，
+   否则 .shortcut span 会以更高优先级命中本容器，把它改成 block 并缩到 11px（图标偏左上）。 */
 .shortcut__icon {
   display: inline-flex;
   align-items: center;
@@ -509,14 +512,16 @@ const privacyItems = [
   border-radius: var(--radius-sm);
   background: var(--brand-sage-100);
   color: var(--brand-forest-700);
+  font-size: 20px;
+  line-height: 1;
 }
-.shortcut strong {
+.shortcut > div > strong {
   display: block;
   font-size: var(--fs-13);
   font-weight: 600;
   color: var(--neutral-800);
 }
-.shortcut span {
+.shortcut > div > span {
   display: block;
   margin-top: 1px;
   font-size: var(--fs-11);

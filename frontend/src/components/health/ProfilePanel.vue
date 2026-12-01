@@ -192,7 +192,7 @@ async function loadProfile(generation = requestGeneration): Promise<void> {
   profileLoading.value = true
   profileError.value = false
   try {
-    const result = await getProfile()
+    const result = await getProfile({ silent: true })
     if (generation !== requestGeneration || disposed || accountId !== userStore.user?.id) return
     profile.value = result
   } catch {
@@ -207,7 +207,7 @@ async function loadSummary(generation = requestGeneration): Promise<void> {
   summaryLoading.value = true
   summaryError.value = false
   try {
-    const result = await getSummary()
+    const result = await getSummary({ silent: true })
     if (generation !== requestGeneration || disposed || accountId !== userStore.user?.id) return
     summary.value = result
   } catch {
@@ -312,7 +312,7 @@ onBeforeUnmount(() => {
       <div class="privacy-strip__text">
         <p class="privacy-strip__title">健康数据默认不进入 AI 咨询</p>
         <p class="privacy-strip__desc">
-          个人健康数据仅用于本人健康管理；每次向 AI 助手发起个人健康咨询前，都需要你单独授权。健康建议仅供参考，不能替代医生诊断。
+          个人健康数据仅用于本人健康管理；每次向问安发起个人健康咨询前，都需要你单独授权。健康建议仅供参考，不能替代医生诊断。
         </p>
       </div>
       <StatusIndicator label="仅本人可见" tone="info" />

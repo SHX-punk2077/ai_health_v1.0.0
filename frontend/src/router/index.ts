@@ -9,6 +9,12 @@ const routes: RouteRecordRaw[] = [
     meta: { public: true, title: '登录' },
   },
   {
+    path: '/register',
+    name: 'register',
+    component: () => import('@/views/login/RegisterView.vue'),
+    meta: { public: true, title: '注册' },
+  },
+  {
     path: '/',
     component: () => import('@/layouts/DefaultLayout.vue'),
     redirect: '/dashboard',
@@ -29,7 +35,7 @@ const routes: RouteRecordRaw[] = [
         path: 'ai/chat',
         name: 'ai-chat',
         component: () => import('@/views/ai/ChatView.vue'),
-        meta: { title: 'AI 健康助手' },
+        meta: { title: '问安' },
       },
       {
         path: 'sport',

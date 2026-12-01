@@ -63,8 +63,10 @@ async function onSubmit() {
       </div>
 
       <div class="login-brand__body">
-        <p class="login-brand__eyebrow">临床智能 · 个人健康管理</p>
-        <h1>让每一次健康记录<br />都成为可用的健康洞察</h1>
+        <p class="login-brand__eyebrow">把健康管理，过成日常</p>
+        <h1>
+          <span class="login-brand__title-accent">健康记录不必复杂</span><br /><span>一点一滴，慢慢来</span>
+        </h1>
         <p class="login-brand__desc">
           汇集健康档案、测量记录与运动建议，并由可溯源的知识检索为你提供健康问答。数据如何使用，始终由你决定。
         </p>
@@ -150,7 +152,7 @@ async function onSubmit() {
 
           <p class="login-form__hint">
             <el-icon><CircleCheck aria-hidden="true" /></el-icon>
-            账号由系统管理员开通，如忘记密码请联系管理员重置
+            没有账号？<router-link :to="{ name: 'register' }">立即注册</router-link>；忘记密码请联系管理员重置
           </p>
         </el-form>
 
@@ -242,7 +244,7 @@ async function onSubmit() {
   font-size: var(--fs-11);
   font-weight: 600;
   letter-spacing: 0.16em;
-  color: rgba(255, 255, 255, 0.5);
+  color: var(--brand-teal-100);
 }
 .login-brand__body h1 {
   margin: 18px 0 16px;
@@ -250,11 +252,20 @@ async function onSubmit() {
   font-weight: 700;
   line-height: 1.32;
   letter-spacing: -0.01em;
+  /* base.css 给全局 h1 定了 --neutral-900，深色面板上会变成近黑色，这里必须显式覆盖 */
+  color: var(--brand-on-dark);
+}
+.login-brand__body h1 span {
+  color: var(--brand-on-dark);
+}
+/* 高亮跳色只给第一行，第二行保持白色，避免两行都在抢视觉重心 */
+.login-brand__body h1 span.login-brand__title-accent {
+  color: var(--brand-accent-mint);
 }
 .login-brand__desc {
   font-size: var(--fs-14);
   line-height: 1.85;
-  color: rgba(255, 255, 255, 0.62);
+  color: rgba(255, 255, 255, 0.82);
 }
 .login-brand__features {
   display: flex;
@@ -356,6 +367,10 @@ async function onSubmit() {
   flex: 0 0 auto;
   margin-top: 2px;
   color: var(--state-success);
+}
+.login-form__hint a {
+  color: var(--brand-forest-700);
+  font-weight: 600;
 }
 .login-card__privacy {
   display: flex;

@@ -66,12 +66,15 @@ async function loadTrend(): Promise<void> {
   trendLoading.value = true
   trendError.value = false
   try {
-    const result = await getTrend({
-      metric: metric.value,
-      granularity: granularity.value,
-      startDate: startDate.value,
-      endDate: endDate.value,
-    })
+    const result = await getTrend(
+      {
+        metric: metric.value,
+        granularity: granularity.value,
+        startDate: startDate.value,
+        endDate: endDate.value,
+      },
+      { silent: true },
+    )
     if (generation !== requestGeneration || disposed || accountId !== userStore.user?.id) return
     trend.value = result
   } catch {

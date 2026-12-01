@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Plus, Refresh, Search, Tickets } from '@element-plus/icons-vue'
 import { createRecord, deleteRecord, getRecord, listRecords, updateRecord } from '@/api/health'
@@ -19,16 +20,30 @@ import RecordEditDialog from '@/components/health/RecordEditDialog.vue'
 import RecordDetailDrawer from '@/components/health/RecordDetailDrawer.vue'
 
 const userStore = useUserStore()
+const route = useRoute()
+const router = useRouter()
 
 const pageSize = 10
 
+/** 读取地址栏里的单值参数（数组取第一个），非法值交给调用方兜底。 */
+function queryText(value: unknown): string {
+  const raw = Array.isArray(value) ? value[0] : value
+  return typeof raw === 'string' ? raw : ''
+}
+
+const initialStart = queryText(route.query.start)
+const initialEnd = queryText(route.query.end)
+
 const records = ref<HealthRecord[]>([])
 const recordsTotal = ref(0)
-const page = ref(1)
+// 列表状态来自地址栏，刷新/返回时不再回到第一页、也不丢筛选条件。
+const page = ref(Math.max(1, Number.parseInt(queryText(route.query.page), 10) || 1))
 const recordsLoading = ref(false)
 const recordsError = ref(false)
-const recordDateRange = ref<[string, string] | null>(null)
-const recordMetric = ref('')
+const recordDateRange = ref<[string, string] | null>(
+  initialStart && initialEnd ? [initialStart, initialEnd] : null,
+)
+const recordMetric = ref(queryText(route.query.metric))
 const recordWarnings = ref<HealthWarning[]>([])
 const recordDialog = ref(false)
 const editingRecord = ref<HealthRecord | null>(null)
@@ -50,13 +65,16 @@ async function loadRecords(generation = requestGeneration): Promise<void> {
   recordsLoading.value = true
   recordsError.value = false
   try {
-    const result = await listRecords({
-      page: page.value,
-      pageSize,
-      startAt: recordDateRange.value?.[0] || undefined,
-      endAt: recordDateRange.value?.[1] || undefined,
-      metric: recordMetric.value || undefined,
-    })
+    const result = await listRecords(
+      {
+        page: page.value,
+        pageSize,
+        startAt: recordDateRange.value?.[0] || undefined,
+        endAt: recordDateRange.value?.[1] || undefined,
+        metric: recordMetric.value || undefined,
+      },
+      { silent: true },
+    )
     if (generation !== requestGeneration || disposed || accountId !== userStore.user?.id) return
     records.value = result.list || []
     recordsTotal.value = result.total
@@ -67,12 +85,31 @@ async function loadRecords(generation = requestGeneration): Promise<void> {
   }
 }
 
+/** 把分页与筛选同步到地址栏；值没变时不做无谓的 replace。 */
+function syncListQuery(): void {
+  const query: Record<string, string> = { tab: 'records' }
+  if (page.value > 1) query.page = String(page.value)
+  if (recordMetric.value) query.metric = recordMetric.value
+  if (recordDateRange.value?.[0]) query.start = recordDateRange.value[0]
+  if (recordDateRange.value?.[1]) query.end = recordDateRange.value[1]
+
+  const unchanged =
+    queryText(route.query.tab) === 'records' &&
+    queryText(route.query.page) === (query.page ?? '') &&
+    queryText(route.query.metric) === (query.metric ?? '') &&
+    queryText(route.query.start) === (query.start ?? '') &&
+    queryText(route.query.end) === (query.end ?? '')
+  if (unchanged) return
+  void router.replace({ path: route.path, query })
+}
+
 function applyRecordFilters(): void {
   if (recordDateRange.value?.[0] && recordDateRange.value?.[1] && recordDateRange.value[0] > recordDateRange.value[1]) {
     ElMessage.warning('开始日期不能晚于结束日期')
     return
   }
   page.value = 1
+  syncListQuery()
   void loadRecords()
 }
 
@@ -80,6 +117,12 @@ function resetRecordFilters(): void {
   recordDateRange.value = null
   recordMetric.value = ''
   page.value = 1
+  syncListQuery()
+  void loadRecords()
+}
+
+function onPageChange(): void {
+  syncListQuery()
   void loadRecords()
 }
 
@@ -88,6 +131,16 @@ function openCreateRecord(): void {
   recordWarnings.value = []
   recordDialog.value = true
 }
+
+watch(
+  () => route.query.create,
+  (value) => {
+    if (value !== '1') return
+    openCreateRecord()
+    void router.replace({ query: { ...route.query, create: undefined } })
+  },
+  { immediate: true },
+)
 
 function openEditRecord(row: HealthRecord): void {
   editingRecord.value = row
@@ -106,7 +159,10 @@ async function saveRecord(payload: HealthRecordPayload): Promise<void> {
     recordWarnings.value = saved.warnings ?? []
     recordDialog.value = false
     editingRecord.value = null
-    if (!editing) page.value = 1
+    if (!editing) {
+      page.value = 1
+      syncListQuery()
+    }
     ElMessage.success(editing ? '健康记录已更新' : '健康记录已保存')
     if (detailRecord.value?.id === saved.id) detailRecord.value = saved
     await loadRecords()
@@ -124,7 +180,7 @@ async function showRecord(row: HealthRecord): Promise<void> {
   detailRecord.value = row
   const accountId = userStore.user?.id
   try {
-    const result = await getRecord(row.id)
+    const result = await getRecord(row.id, { silent: true })
     if (accountId === userStore.user?.id) detailRecord.value = result
   } catch {
     detailError.value = true
@@ -160,7 +216,10 @@ async function removeRecord(row: HealthRecord): Promise<void> {
     }
     recordWarnings.value = []
     ElMessage.success('记录已删除')
-    if (records.value.length === 1 && page.value > 1) page.value--
+    if (records.value.length === 1 && page.value > 1) {
+      page.value--
+      syncListQuery()
+    }
     await loadRecords()
   } catch {
     // 删除失败的提示由请求拦截器统一给出。
@@ -304,8 +363,17 @@ onBeforeUnmount(() => {
                 <el-tag size="small" effect="plain" type="info">{{ healthSourceLabel(row.source) }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="130" fixed="right">
+            <el-table-column label="操作" width="170" fixed="right">
               <template #default="{ row }">
+                <el-button
+                  link
+                  type="primary"
+                  class="row-action"
+                  :aria-label="'查看 ' + fmtDateTime(row.measuredAt) + ' 的记录详情'"
+                  @click.stop="showRecord(row)"
+                >
+                  查看
+                </el-button>
                 <el-button link type="primary" class="row-action" @click.stop="openEditRecord(row)">编辑</el-button>
                 <el-button link type="danger" class="row-action" @click.stop="removeRecord(row)">删除</el-button>
               </template>
@@ -333,7 +401,7 @@ onBeforeUnmount(() => {
             :page-size="pageSize"
             :total="recordsTotal"
             layout="prev, pager, next, total"
-            @current-change="loadRecords()"
+            @current-change="onPageChange"
           />
         </div>
       </template>

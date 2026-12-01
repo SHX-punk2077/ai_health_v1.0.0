@@ -30,7 +30,10 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const data = await listRecommendations({ page: page.value, pageSize: pageSize.value })
+    const data = await listRecommendations(
+      { page: page.value, pageSize: pageSize.value },
+      { silent: true },
+    )
     list.value = data.list
     total.value = data.total
   } catch {

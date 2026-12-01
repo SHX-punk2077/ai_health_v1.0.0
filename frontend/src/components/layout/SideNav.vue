@@ -55,7 +55,7 @@ const groups: NavGroup[] = [
   },
   {
     title: '智能服务',
-    items: [{ key: 'ai-chat', label: 'AI 健康助手', to: '/ai/chat', icon: ChatDotRound, match: 'exact' }],
+    items: [{ key: 'ai-chat', label: '问安', to: '/ai/chat', icon: ChatDotRound, match: 'exact' }],
   },
   {
     title: '账号',
@@ -134,7 +134,7 @@ function onSelect(item: NavItem): void {
   height: 100%;
   min-height: 0;
   background: var(--brand-forest-900);
-  color: #fff;
+  color: var(--brand-on-dark);
 }
 .side-nav__brand {
   display: flex;
@@ -144,7 +144,7 @@ function onSelect(item: NavItem): void {
   padding: 0 18px;
   flex: 0 0 auto;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  color: #fff;
+  color: var(--brand-on-dark);
 }
 .side-nav__mark {
   display: inline-flex;
@@ -224,7 +224,7 @@ function onSelect(item: NavItem): void {
 }
 .side-nav__link:hover {
   background: rgba(255, 255, 255, 0.06);
-  color: #fff;
+  color: var(--brand-on-dark);
 }
 .side-nav__link:focus-visible {
   outline: 2px solid var(--brand-teal-500);
@@ -232,7 +232,7 @@ function onSelect(item: NavItem): void {
 }
 .side-nav__link.is-active {
   background: rgba(255, 255, 255, 0.11);
-  color: #fff;
+  color: var(--brand-on-dark);
   font-weight: 600;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
 }

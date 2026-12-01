@@ -221,6 +221,26 @@ const gradientId = 'trend-area-' + Math.random().toString(36).slice(2, 8)
       <span class="trend-chart__tip-label">{{ hoverPoint.label }}</span>
       <span class="trend-chart__tip-value num">{{ formatValue(hoverPoint.value) }}<em v-if="unit">{{ unit }}</em></span>
     </figcaption>
+
+    <!-- 图表本身只有指针交互：提供可聚焦、可朗读的等价数据表 -->
+    <details v-if="points.length" class="trend-chart__data">
+      <summary>查看数据表（{{ points.length }} 个数据点）</summary>
+      <table>
+        <caption>{{ ariaLabel || '健康指标趋势数据' }}</caption>
+        <thead>
+          <tr>
+            <th scope="col">时间</th>
+            <th scope="col">数值{{ unit ? '（' + unit + '）' : '' }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="(point, index) in points" :key="index">
+            <td>{{ point.label }}</td>
+            <td class="num">{{ formatValue(point.value) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </details>
   </figure>
 </template>
 
@@ -282,5 +302,41 @@ const gradientId = 'trend-area-' + Math.random().toString(36).slice(2, 8)
   font-style: normal;
   font-weight: 500;
   color: rgba(255, 255, 255, 0.72);
+}
+.trend-chart__data {
+  margin-top: 10px;
+  font-size: var(--fs-12);
+  color: var(--neutral-600);
+}
+.trend-chart__data summary {
+  cursor: pointer;
+  color: var(--brand-teal-700);
+  font-weight: 600;
+}
+.trend-chart__data summary:focus-visible {
+  outline: 2px solid var(--brand-teal-600);
+  outline-offset: 2px;
+}
+.trend-chart__data table {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+}
+.trend-chart__data caption {
+  caption-side: top;
+  text-align: left;
+  padding-bottom: 6px;
+  color: var(--neutral-500);
+}
+.trend-chart__data th,
+.trend-chart__data td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--neutral-border);
+  text-align: left;
+}
+.trend-chart__data th {
+  font-weight: 600;
+  color: var(--neutral-700);
+  background: var(--neutral-25);
 }
 </style>

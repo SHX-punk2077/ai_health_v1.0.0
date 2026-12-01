@@ -18,6 +18,14 @@
   --brand-sage-100: #e7f0ea;
   --brand-sage-50: #f1f6f2;
   --brand-ivory: #f7f8f4;
+  /* 深色品牌面板上的高亮强调色（登录页标题跳色）：对 #0e332d 约 8.8:1、对 #14463d 约 7.1:1 */
+  --brand-accent-mint: #a3e635;
+  /* 深色品牌面板（首页问安入口、侧边栏）：禁止在页面内直接写 hex */
+  --brand-on-dark: #ffffff;
+  --brand-on-dark-soft: rgba(244, 250, 247, 0.82);
+  --brand-panel-bg: #0e332d;
+  --brand-panel-gradient: linear-gradient(165deg, #14463d, #0e332d 58%, #0a2a24);
+  --brand-panel-glow: rgba(37, 140, 128, 0.42);
 
   /* 中性色 */
   --neutral-0: #ffffff;
@@ -26,7 +34,8 @@
   --neutral-100: #eef2ee;
   --neutral-border: #e5eae6;
   --neutral-border-strong: #d5ddd7;
-  --neutral-400: #94a39c;
+  /* 辅助文字：2026-12-01 由 #94a39c 调深，原色对白底仅 2.6:1，11px 说明文字不可读 */
+  --neutral-400: #5f7069;
   --neutral-500: #64748b;
   --neutral-600: #4e5d57;
   --neutral-700: #3a4642;

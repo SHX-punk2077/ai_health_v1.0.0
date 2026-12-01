@@ -11,16 +11,21 @@ import type {
   SportType,
 } from '@/types/sport'
 
-export function getSportConfig() {
-  return http<SportConfig | null>({ url: '/sport/config', method: 'get' })
+/** 查询类接口的 silent 由页面决定：页面已展示内联错误时不再弹 toast。 */
+export interface QueryOptions {
+  silent?: boolean
+}
+
+export function getSportConfig(options: QueryOptions = {}) {
+  return http<SportConfig | null>({ url: '/sport/config', method: 'get', silent: options.silent })
 }
 
 export function saveSportConfig(data: SportConfigPayload) {
   return http<SportConfig>({ url: '/sport/config', method: 'put', data })
 }
 
-export function listSportTypes() {
-  return http<SportType[]>({ url: '/sport/types', method: 'get' })
+export function listSportTypes(options: QueryOptions = {}) {
+  return http<SportType[]>({ url: '/sport/types', method: 'get', silent: options.silent })
 }
 
 export function listSportInfos(params: {
@@ -66,11 +71,15 @@ export function discardRecommendationDraft(id: string) {
   })
 }
 
-export function listRecommendations(params: { page?: number; pageSize?: number }) {
+export function listRecommendations(
+  params: { page?: number; pageSize?: number },
+  options: QueryOptions = {},
+) {
   return http<PageData<SportRecommendationSummary>>({
     url: '/sport/recommendations',
     method: 'get',
     params,
+    silent: options.silent,
   })
 }
 

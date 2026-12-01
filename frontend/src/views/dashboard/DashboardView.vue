@@ -10,10 +10,13 @@ import LoadingState from '@/components/ui/LoadingState.vue'
 import ErrorState from '@/components/ui/ErrorState.vue'
 import StatusIndicator from '@/components/ui/StatusIndicator.vue'
 import TrendChart from '@/components/ui/TrendChart.vue'
-import { getProfile, getSummary, getTrend, listRecords } from '@/api/health'
+import { createRecord, getSummary, getTrend, listRecords } from '@/api/health'
+import QuickRecordDialog from '@/components/health/QuickRecordDialog.vue'
+import type { HealthRecordPayload } from '@/utils/health'
 import { getSportConfig, listRecommendations } from '@/api/sport'
 import type { HealthRecord, HealthSummary, HealthTrend } from '@/types/api'
 import type { SportConfig, SportRecommendationSummary } from '@/types/sport'
+import { healthRecordCreateTarget } from '@/utils/ux-entries'
 import { useUserStore } from '@/stores/user'
 import { fmtDateTime } from '@/utils/format'
 import { daysAgo, healthSourceLabel, today } from '@/utils/health'
@@ -30,6 +33,28 @@ interface DashboardMetric {
 
 const router = useRouter()
 const userStore = useUserStore()
+const quickRecordVisible = ref(false)
+const quickRecordMetric = ref<'weight' | 'bloodPressure' | 'heartRate'>('weight')
+const quickRecordSaving = ref(false)
+
+function openQuickRecord(metric: typeof quickRecordMetric.value): void {
+  quickRecordMetric.value = metric
+  quickRecordVisible.value = true
+}
+
+async function saveQuickRecord(payload: HealthRecordPayload): Promise<void> {
+  if (quickRecordSaving.value) return
+  quickRecordSaving.value = true
+  try {
+    await createRecord(payload)
+    quickRecordVisible.value = false
+    await Promise.all([loadSummary(), loadRecords(), loadTrend()])
+  } catch {
+    // 请求层负责展示可读错误；弹窗保留输入供用户修正后重试。
+  } finally {
+    quickRecordSaving.value = false
+  }
+}
 
 /* ---------- 顶部问候 ---------- */
 const now = new Date()
@@ -44,10 +69,6 @@ const greeting = computed(() => {
     hour < 5 ? '夜深了' : hour < 11 ? '早上好' : hour < 13 ? '中午好' : hour < 18 ? '下午好' : '晚上好'
   return displayName.value ? prefix + '，' + displayName.value : prefix
 })
-
-/* ---------- 健康档案状态 ---------- */
-const profileState = ref<'unknown' | 'loaded' | 'error'>('unknown')
-const hasProfile = ref(false)
 
 /* ---------- 关键指标 ---------- */
 const summary = ref<HealthSummary | null>(null)
@@ -173,8 +194,8 @@ function goRecords() {
   void router.push({ path: '/health/profile', query: { tab: 'records' } })
 }
 
-function goProfile() {
-  void router.push('/health/profile')
+function goCreateFullRecord() {
+  void router.push(healthRecordCreateTarget())
 }
 
 function goAdvice() {
@@ -190,21 +211,11 @@ function goChat() {
 }
 
 /* ---------- 数据加载 ---------- */
-async function loadProfileState(): Promise<void> {
-  try {
-    const profile = await getProfile()
-    hasProfile.value = Boolean(profile)
-    profileState.value = 'loaded'
-  } catch {
-    profileState.value = 'error'
-  }
-}
-
 async function loadSummary(): Promise<void> {
   summaryLoading.value = true
   summaryError.value = false
   try {
-    summary.value = await getSummary()
+    summary.value = await getSummary({ silent: true })
   } catch {
     summaryError.value = true
   } finally {
@@ -216,7 +227,7 @@ async function loadRecords(): Promise<void> {
   recordsLoading.value = true
   recordsError.value = false
   try {
-    const page = await listRecords({ page: 1, pageSize: 5 })
+    const page = await listRecords({ page: 1, pageSize: 5 }, { silent: true })
     records.value = page.list ?? []
   } catch {
     recordsError.value = true
@@ -230,13 +241,16 @@ async function loadTrend(): Promise<void> {
   trendLoading.value = true
   trendError.value = false
   try {
-    const data = await getTrend({
-      metric: trendMetric.value,
-      startDate: daysAgo(90),
-      endDate: today(),
-      granularity: 'week',
-      limit: 30,
-    })
+    const data = await getTrend(
+      {
+        metric: trendMetric.value,
+        startDate: daysAgo(90),
+        endDate: today(),
+        granularity: 'week',
+        limit: 30,
+      },
+      { silent: true },
+    )
     if (sequence === trendSequence) trend.value = data
   } catch {
     if (sequence === trendSequence) trendError.value = true
@@ -250,8 +264,8 @@ async function loadSport(): Promise<void> {
   sportError.value = false
   try {
     const [config, page] = await Promise.all([
-      getSportConfig(),
-      listRecommendations({ page: 1, pageSize: 1 }),
+      getSportConfig({ silent: true }),
+      listRecommendations({ page: 1, pageSize: 1 }, { silent: true }),
     ])
     sportConfig.value = config
     latestRecommendation.value = page.list?.[0] ?? null
@@ -269,7 +283,6 @@ function selectTrendMetric(metric: string): void {
 }
 
 onMounted(() => {
-  void loadProfileState()
   void loadSummary()
   void loadRecords()
   void loadTrend()
@@ -290,13 +303,14 @@ onMounted(() => {
       </template>
     </PageHeader>
 
-    <div v-if="profileState === 'loaded' && !hasProfile" class="setup-banner">
-      <div class="setup-banner__text">
-        <strong>还没有建立健康档案</strong>
-        <p>补充基础健康信息后，健康总览和 AI 个人健康咨询才能使用你的数据。</p>
+    <SectionCard title="快速记录" subtitle="只需填写本次测量的数据和时间。">
+      <div class="quick-entry-actions">
+        <el-button type="primary" @click="openQuickRecord('weight')">记录体重</el-button>
+        <el-button type="primary" plain @click="openQuickRecord('bloodPressure')">记录血压</el-button>
+        <el-button type="primary" plain @click="openQuickRecord('heartRate')">记录心率</el-button>
+        <el-button plain @click="goCreateFullRecord">其他指标 / 完整记录</el-button>
       </div>
-      <el-button type="primary" @click="goProfile">建立健康档案</el-button>
-    </div>
+    </SectionCard>
 
     <div class="app-grid dash-grid">
       <section class="dash-metrics" aria-labelledby="dash-metrics-title">
@@ -312,25 +326,16 @@ onMounted(() => {
 
         <LoadingState v-if="summaryLoading && !summary" compact :rows="2" />
         <ErrorState v-else-if="summaryError" compact @retry="loadSummary" />
-        <div v-else-if="metrics.length" class="metric-grid">
-          <StatCard
-            v-for="metric in metrics"
-            :key="metric.label"
-            :label="metric.label"
-            :value="metric.value"
-            :unit="metric.unit"
-            :source-label="metric.sourceLabel"
-          />
+        <div v-else class="metric-grid">
+          <StatCard v-for="metric in metrics.filter((item) => ['体重', '血压', '心率'].includes(item.label))" :key="metric.label" :label="metric.label" :value="metric.value" :unit="metric.unit" :source-label="metric.sourceLabel" />
+          <p v-if="!metrics.some((item) => ['体重', '血压', '心率'].includes(item.label))" class="metric-empty">还没有体重、血压或心率记录，使用上方快捷入口开始记录。</p>
         </div>
-        <EmptyState v-else title="暂无健康指标" description="记录一次健康数据后，这里会展示你最近的指标。" compact>
-          <el-button type="primary" @click="goRecords">记录健康数据</el-button>
-        </EmptyState>
       </section>
 
       <aside class="ai-panel" aria-labelledby="ai-panel-title">
         <div class="ai-panel__top">
           <span class="ai-panel__mark" aria-hidden="true"><ChatDotRound /></span>
-          <span class="ai-panel__badge">AI 健康助手</span>
+          <span class="ai-panel__badge">问安</span>
         </div>
         <h2 id="ai-panel-title" class="ai-panel__title">有依据的健康问答</h2>
         <p class="ai-panel__desc">
@@ -499,6 +504,7 @@ onMounted(() => {
         <el-button type="primary" @click="goRecords">记录第一条数据</el-button>
       </EmptyState>
     </SectionCard>
+    <QuickRecordDialog v-model="quickRecordVisible" :metric="quickRecordMetric" :saving="quickRecordSaving" @submit="saveQuickRecord" />
   </div>
 </template>
 
@@ -551,6 +557,8 @@ onMounted(() => {
 .dash-records {
   width: 100%;
 }
+.quick-entry-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.metric-empty { grid-column: 1 / -1; color: var(--neutral-500); font-size: var(--fs-13); }
 
 /* ---------- 指标区 ---------- */
 .dash-section-head {
@@ -597,10 +605,10 @@ onMounted(() => {
   gap: 14px;
   padding: 22px;
   border-radius: var(--radius-lg);
-  color: #f2f7f4;
+  color: var(--brand-on-dark-soft);
   background:
-    radial-gradient(120% 90% at 100% 0%, rgba(37, 140, 128, 0.42), transparent 58%),
-    linear-gradient(165deg, #14463d, #0e332d 58%, #0a2a24);
+    radial-gradient(120% 90% at 100% 0%, var(--brand-panel-glow), transparent 58%),
+    var(--brand-panel-gradient);
   box-shadow: var(--shadow-md);
   overflow: hidden;
 }
@@ -632,7 +640,7 @@ onMounted(() => {
   height: 34px;
   border-radius: 10px;
   font-size: 18px;
-  color: #eaf6f0;
+  color: var(--brand-on-dark);
   background: rgba(255, 255, 255, 0.12);
   border: 1px solid rgba(255, 255, 255, 0.16);
 }
@@ -642,14 +650,14 @@ onMounted(() => {
   font-size: var(--fs-11);
   font-weight: 600;
   letter-spacing: 0.04em;
-  color: #d9ede3;
+  color: var(--brand-on-dark-soft);
   background: rgba(255, 255, 255, 0.1);
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
 .ai-panel__title {
   font-size: var(--fs-20);
   font-weight: 650;
-  color: #ffffff;
+  color: var(--brand-on-dark);
   letter-spacing: 0.01em;
 }
 .ai-panel__desc {
@@ -673,7 +681,7 @@ onMounted(() => {
 .ai-panel__features span {
   font-size: var(--fs-13);
   font-weight: 600;
-  color: #f4faf7;
+  color: var(--brand-on-dark);
 }
 .ai-panel__features p {
   font-size: var(--fs-12);
@@ -683,14 +691,14 @@ onMounted(() => {
 .ai-panel__cta.el-button {
   align-self: flex-start;
   margin-top: auto;
-  --el-button-bg-color: #f4faf7;
-  --el-button-border-color: #f4faf7;
-  --el-button-text-color: #14463d;
-  --el-button-hover-bg-color: #ffffff;
-  --el-button-hover-border-color: #ffffff;
-  --el-button-hover-text-color: #0e332d;
-  --el-button-active-bg-color: #e7f0ea;
-  --el-button-active-border-color: #e7f0ea;
+  --el-button-bg-color: var(--brand-on-dark);
+  --el-button-border-color: var(--brand-on-dark);
+  --el-button-text-color: var(--brand-forest-800);
+  --el-button-hover-bg-color: var(--brand-sage-50);
+  --el-button-hover-border-color: var(--brand-sage-50);
+  --el-button-hover-text-color: var(--brand-forest-900);
+  --el-button-active-bg-color: var(--brand-sage-100);
+  --el-button-active-border-color: var(--brand-sage-100);
   height: 40px;
   padding: 0 20px;
   font-weight: 650;

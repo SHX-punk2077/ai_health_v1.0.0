@@ -16,7 +16,7 @@ export interface BusinessErrorEffects {
   notify: (message: string) => void
 }
 
-const AUTH_FAILURE_CODES: ReadonlySet<number> = new Set([20001, 20002, 20003])
+export const AUTH_FAILURE_CODES: ReadonlySet<number> = new Set([20001, 20002, 20003])
 
 export function resolveBusinessError(code: number, message?: string): BusinessErrorDecision {
   if (AUTH_FAILURE_CODES.has(code)) {

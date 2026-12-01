@@ -115,7 +115,7 @@ async function onUserCommand(command: string): Promise<void> {
           </span>
           <button type="button" class="topbar__ai" @click="onQuickAi">
             <el-icon><ChatDotRound /></el-icon>
-            <span>AI 健康助手</span>
+            <span>问安</span>
           </button>
           <el-dropdown trigger="click" @command="onUserCommand">
             <button type="button" class="topbar__user" aria-label="账号操作">
@@ -294,7 +294,7 @@ async function onUserCommand(command: string): Promise<void> {
 }
 .topbar__avatar {
   background: var(--brand-forest-700);
-  color: #fff;
+  color: var(--brand-on-dark);
   font-size: var(--fs-13);
   font-weight: 650;
 }

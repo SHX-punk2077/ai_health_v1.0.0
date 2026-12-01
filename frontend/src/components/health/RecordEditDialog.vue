@@ -278,7 +278,6 @@ async function handleSubmit(): Promise<void> {
           </el-form-item>
         </div>
 
-        <p class="form-group-title">备注</p>
         <div class="form-grid">
           <el-form-item label="备注" prop="remark" class="is-wide">
             <el-input

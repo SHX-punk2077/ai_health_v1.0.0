@@ -94,6 +94,10 @@ export interface AiMessage {
   conversationId: string
   messageRole: 'system' | 'user' | 'assistant'
   content: string
+  /** AI 回答来源：offline=本地知识库；online=历史来源标记；历史消息可能为空。 */
+  answerSource?: 'offline' | 'online' | null
+  /** 历史消息的模型名，仅用于识别演示回答；不得据此推断来源。 */
+  modelName?: string | null
   sequenceNo: number
   createdAt: string
 }
