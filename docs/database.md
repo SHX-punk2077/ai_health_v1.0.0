@@ -3,6 +3,7 @@
 > **Schema 来源**：按顺序执行 `backend/migrations/*.up.sql`。基础表来自 `000001_init.up.sql`
 > （由 `ai_health_mysql8_init.sql` 整理），运动配置与建议历史来自 `000004_sport_recommendation.up.sql`，
 > 知识库三表来自 `000005_knowledge_base.up.sql`，运动建议草稿表来自 `000006_sport_recommendation_draft.up.sql`；
+> `000007_online_quota_and_answer_source.up.sql` 只新增列（`sys_user.online_deepseek_used`、`ai_message.answer_source`），不建表；
 > `000002_seed.up.sql`、`000003_rbac_permissions.up.sql` 是数据迁移，不建表。
 > 生产环境禁用 `AutoMigrate`，模型标签只声明既有结构；任何表结构变更必须先写 migration。
 > 表结构审查结论与改进建议见 [database-review.md](database-review.md)。
@@ -55,6 +56,17 @@
 | `JSON` | `json.RawMessage` / `[]uint64` | `sport_user_config.preferred_type_ids` 用 `[]uint64`（GORM `serializer:json`）；建议的 `plan`、`warnings`、`symptom_flags`、`health_snapshot` 用 `json.RawMessage`，不建 JSON 外键 |
 | `deleted_at DATETIME(3)` | `gorm.DeletedAt` | 仅 `sys_user`、`ai_conversation`、`knowledge_document` |
 | 生成列（`GENERATED ALWAYS ... STORED`） | 普通标量类型 + `gorm:"...;->"` | `knowledge_document.owner_scope`、`knowledge_index_version.active_owner_scope`，只读，由数据库计算 |
+
+### 2.3 历史新增列（000007，仅保留结构）
+
+| 表.列 | 类型 | 默认/可空 | 用途 |
+| --- | --- | --- | --- |
+| `sys_user.online_deepseek_used` | `TINYINT UNSIGNED` | `NOT NULL DEFAULT 0` | 历史字段（PHASE30 在线计次）。当前后端已移除在线额度功能，不再读写该列；保留结构以兼容历史数据，不对普通用户序列化 |
+| `ai_message.answer_source` | `VARCHAR(20)` | 可空，默认 NULL | 回答来源：当前后端只写 `offline`；历史数据可能为 `online` 或 NULL，前端分别显示“历史回答”/“来源未记录” |
+
+- 两列均只新增，不修改既有主键、索引、历史数据；旧用户自动为 0 次，旧消息为 NULL。
+- 当前后端不再产生 `online` 值，也不再用 `online_deepseek_used` 做额度预占；它们不代表当前可用功能。
+- `000007` down 仅删除这两列，不触碰其他业务列。
 
 ### 2.2 可空、时间与 DECIMAL 细则
 

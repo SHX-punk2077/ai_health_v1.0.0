@@ -1,6 +1,7 @@
 # AI-CODE-MAP — 项目代码地图与 DSH 分层阅读规则
 
-> 基线：2026-11-27，分支 `main`，HEAD `ef7859d655683f63aad939193440bad2ac6e6aa4`。
+> 代码地图基线：2026-11-28（PHASE 30），分支 `main`，HEAD `d7d9c99bfd8b6d0d4e66d2a423e622a3809fde21`（工作区含未提交改动，见阶段报告）。PHASE35-FINAL 于 2026-11-30 更新了下方 AI 当前状态描述；其余运行时条目仍是对应日期的历史快照，不能作为当前运行证据。
+> 上一基线：2026-11-27，HEAD `ef7859d655683f63aad939193440bad2ac6e6aa4`。
 > 性质：只读静态盘点。除特别标注 `VERIFIED_RUNTIME` 外，本图所有调用链均为源码静态证据（`VERIFIED_STATIC`），不代表服务已经运行或验收通过。
 > 本图是 DSH 后续任务的默认入口；历史阶段报告只作为证据，不作为当前状态。
 
@@ -25,12 +26,12 @@
 - **Go 后端**：Gin + GORM，位于 `backend/`，分层为 `router → handler → service → repository`。
 - **Python RAG Sidecar**：FastAPI，位于 `rag/`，负责文档解析、切块、索引、FAISS/BM25/RRF 混合检索与 rerank。
 - **数据设施**：MySQL 8（19 张应用表）、Redis（缓存、JWT 白名单、限流计数等）。Redis 版本分两种口径：`deploy/docker-compose.yml:30` 计划使用 `redis:7-alpine`；PHASE 13（2026-11-27）开发主机（非 Compose 容器）只读观测为 Redis 8.4.0。两者环境不同，不代表当前实际部署版本；当前部署版本 `UNKNOWN`。
-- **AI 供应商**：仅 DeepSeek；真实调用需要 API Key，测试使用 fake/mock，不访问真实服务。
+- **AI Provider（PHASE35-FINAL 当前源码）**：工厂固定返回本地 Mock；已移除远程模型客户端与 API Key 接入。问安离线知识问答使用本地 RAG、规则和模板。
 - **三个核心 AI 意图**：`KNOWLEDGE_QA`、`PERSONAL_HEALTH`、`SPORT_RECOMMENDATION`；代码另有 `CLARIFY` 仅用于澄清，不扩展为新意图。
 - **Agent 形态**：固定关键词意图识别 + 现有 Service 直接调用；没有多 Agent、动态工具编排、长期记忆或复杂状态机。
 - **主要环境**：Windows + GoLand + PowerShell + DSH 开发；最终目标为 Linux Docker 部署。
 - **当前重要阻塞**：
-  - `PHASE 16` RAG 证据相关性门控仍为 **BLOCKED**：没有可靠的相关性阈值，RRF 只是名次融合，不能当相关性证明。
+  - `PHASE 16` RAG 证据相关性门控已由 PHASE16-R1 实施（阈值 + 灰区词法佐证 + 双通道救援，fail-closed）；阈值只对当前语料与 embedding 校准，RRF 分数本身不是相关性证明，语料变化需重新校准。
   - `PHASE 8E` Linux Docker/Go 构建通道仍为 **BLOCKED**。
   - Docker Engine 最近可核验证据仍为 **BLOCKED**：PHASE 13 U2（2026-11-27 18:05 起）只读访问因 named pipe 权限拒绝；本阶段未执行任何 Docker 命令，当前会话状态 **UNKNOWN**（未重新验证）。
   - RAG 未接入 `deploy/docker-compose.yml`，生产/容器连通性 **NOT_VERIFIED**。
@@ -71,7 +72,7 @@ flowchart LR
   KRS --> RAGC["internal/rag/client.go"]
   RAGC --> PY["Python RAG sidecar（FastAPI）"]
   AS --> GC["internal/ai/llm/guarded_client.go"]
-  GC --> DS["DeepSeek API"]
+  GC --> MOCK["本地 Mock Provider"]
   AS --> AR["repository/ai_repo.go"]
   HC --> HR["repository/health_repo.go"]
   SA --> SR["repository/sport_repo.go"]
@@ -80,7 +81,7 @@ flowchart LR
 **链路状态**：
 - Go → Python RAG 的静态客户端与 HTTP 路径存在：`VERIFIED_STATIC`。
 - Compose 未启动 RAG，Go 默认 `http://127.0.0.1:18082`，Python 注释默认 `127.0.0.1:18080`：部署链路 `NOT_VERIFIED`。
-- DeepSeek 真实调用：`NOT_VERIFIED`，且需要单独授权。
+- Provider 工厂固定 Mock：源码与单元测试已核实；本地 RAG 的端到端运行状态不由此图证明。
 
 ---
 
@@ -92,8 +93,8 @@ flowchart LR
 | --- | --- | --- |
 | 1 | 解析 `-config`；未传时读 `AIH_CONFIG`，默认 `configs/config.yaml` | `backend/cmd/api/main.go:28`、`:31` |
 | 2 | 初始化日志 | `backend/cmd/api/main.go:36` |
-| 3 | 旧密钥/配置内密钥告警（不打印值） | `backend/cmd/api/main.go:42-50` |
-| 4 | AI 启动密钥检查、授权目标检查 | `backend/cmd/api/main.go:53`、`:57` |
+| 3 | 加载配置并检查数据库连接配置 | `backend/cmd/api/main.go` |
+| 4 | 初始化本地 Mock Provider | `backend/internal/bootstrap/app.go` |
 | 5 | 初始化 MySQL | `backend/cmd/api/main.go:62` → `backend/internal/bootstrap/db.go` |
 | 6 | 初始化 Redis；失败仅告警，缓存降级 | `backend/cmd/api/main.go:72` |
 | 7 | 依赖装配 `bootstrap.New(cfg, db, cache.New(rdb))` | `backend/cmd/api/main.go:77` → `backend/internal/bootstrap/app.go:31` |
@@ -104,9 +105,8 @@ flowchart LR
 - `:44-50` 创建 User/Role/Menu/Health/Sport/AI/Knowledge 等 repository。
 - `:52-60` 创建 Auth/User/Role/Menu/Health/SportRisk/Sport/KnowledgeImport/KnowledgeIndex service。
 - `:68` 创建 RAG client；`:69` 创建 `KnowledgeRetrievalService`。
-- `:80-86` 创建 LLM provider 与 `GuardedClient`；`:92-93` 创建 `AIService`、`AIAgentService`。
+- `:80-86` 创建 LLM provider；`:92-93` 创建 `AIService`、`AIAgentService`。
 - `:95-105` 创建 handler；`:107` 注册 router。
-- `:119-148` 调用计数装饰器：AI 关闭或 `provider=mock` 时返回 nil；`AIH_AI_CALLCOUNTER_LIMIT` 出现即 fail-closed；L3/L4 固定 200。
 
 路由装配：`backend/internal/router/router.go:20`；全局 `RequestID/Logger/Recovery/CORS`，`/healthz`，全局限流 300/min/IP，`/api/v1`，业务路由，内部知识路由，`NoRoute` 返回 10002。
 
@@ -160,12 +160,13 @@ flowchart LR
 
 ### 4.5 AI
 
-- 入口：`/api/v1/ai/conversations`（list/create/detail/messages/delete）、`POST /api/v1/ai/chat`、`POST /api/v1/ai/agent/chat`；两个 chat 均按 uid 20/min 限流。
-- `/ai/chat`：`ai_handler.go:98-110` → `AIService.Chat` → `chatWithContext`。
-- `/ai/agent/chat`：`ai_handler.go:113-128` → `AIAgentService.Chat` → 固定意图识别 → 对应 service。
-- 关键 DTO：`backend/internal/dto/request/ai.go`、`backend/internal/dto/response/ai.go`。
-- 关键 Entity：`ai_conversation`、`ai_message`。
-- LLM：`backend/internal/ai/llm/`；生产仅允许 DeepSeek，`GuardedClient` 包裹 provider。
+- 入口：`/api/v1/ai/conversations`（list/create/detail/messages/delete）、`POST /api/v1/ai/chat`、`POST /api/v1/ai/agent/chat`、**`POST /api/v1/ai/offline/chat`**；chat/offline 均按 uid 20/min 限流。`GET /ai/online-quota` 已随 CLEANUP-01 移除。
+- `/ai/chat`、`/ai/agent/chat`：保留的兼容/Agent 路由，底层 Provider 固定为 Mock；不代表可以调用远程模型。
+- `/ai/offline/chat`：`ai_handler.go` → `AIService.OfflineChat` → RAG + `offline_answer.go` 模板；不调用 LLM、不依赖外部服务。
+- **历史结构**：`sys_user.online_deepseek_used` 列与 Migration 7 保留，但 `OnlineQuotaService`、额度路由与 `60008` 错误码已移除；在线额度不是当前功能，也不参与离线问答。
+- 关键 DTO：`backend/internal/dto/request/ai.go`、`backend/internal/dto/response/ai.go`（`ChatAnswer.source`、`OnlineQuota`）。
+- 关键 Entity：`ai_conversation`、`ai_message.answer_source`。
+- LLM：`backend/internal/ai/llm/`；保留 `Client`、`Mock`；`FromConfig()` 固定创建 Mock。远程客户端、模型 Key 配置及 endpoint 白名单、调用预算装饰器均已移除。
 - 主要测试：`backend/internal/service/ai_service_test.go`、`backend/internal/service/ai_agent_service_test.go`、`backend/internal/router/ai_http_test.go`。
 
 ### 4.6 Knowledge / RAG
@@ -183,8 +184,8 @@ flowchart LR
 ### 5.1 KNOWLEDGE_QA
 
 **入口**
-- 前端：`frontend/src/views/ai/ChatView.vue` → `frontend/src/api/ai.ts` 的 `agentChat`。
-- API：`POST /api/v1/ai/agent/chat`；意图识别命中 `KNOWLEDGE_QA` 后调用 `AIService.Chat`。
+- 前端（当前默认）：`frontend/src/views/ai/ChatView.vue` 的提交与示例问题 → `api/ai.ts offlineChat` → `POST /api/v1/ai/offline/chat` → `AIService.OfflineChat`（`service/offline_answer.go`）。
+- 兼容路径：`agentChat` → `POST /api/v1/ai/agent/chat`，`KNOWLEDGE_QA` 走 `AIService.Chat`（Provider 固定本地 Mock）；该路径保留，不是前端问安默认入口。
 - 普通问答也可直接走 `POST /api/v1/ai/chat`，不经过 Agent 意图分发。
 
 **静态调用链**
@@ -198,10 +199,11 @@ flowchart LR
 - 正常生成后：`ai_service.go:531-592 verifyCitations` 只接受本轮进入 Prompt 的 chunkID；`id=0`、重复、未知、文档缺失全部丢弃；最多 5 条；标题/来源/URL 来自数据库，不让模型自造。
 - 模型失败：`ai_service.go:287-292`，非急症返回 `MODEL_ERROR`；检索异常：`:257-263`，非急症返回 `RETRIEVAL_ERROR`。两者都不落库为正常回答。
 
-**PHASE 16 相关性门控 — BLOCKED**
-- 当前只在“检索为空/无有效切片”时进入 `no_evidence`；没有相关性阈值。
-- Python 混合检索使用 RRF 名次融合（`rrf_k=60`，单通道第 1 名约 `1/61`，双通道约 `2/61`），FAISS 余弦分与 BM25 原始分未校准，不能直接作为统一相关性阈值。
-- **不得**把 RRF 分数当作相关性证明，**不得**把 PHASE 16 写成已解决；PHASE 16 报告结论为 BLOCKED，未改代码。
+**相关性门控（PHASE16-R1 已实施）**
+- 门控在 `knowledge_retrieval_service.go:331 applyRelevanceGate`：`FaissScore` 达到阈值且分数较高直接通过；灰区 `[阈值, 0.58)` 要求同片段 BM25 词法佐证；两通道同时排名第一且分数达下限可救援；分数缺失一律不合格（fail-closed）。
+- 阈值来自配置（未配置时默认 0.55）；`<=0` 关闭门控，仅用于排障/对照。
+- RRF 分数只是名次融合，不作为相关性证明；门控阈值与 34 条校准集的结论只对应当前语料与 embedding，语料变化后需重新校准。
+- `/ai/chat` 与 `/ai/offline/chat` 共用该门控；门控后仍无有效切片才进入 `no_evidence`。
 
 **相关测试**
 - `backend/internal/service/ai_service_test.go`：成功、无证据不调模型、无效引用去重、无引用提示、pending 剔除、急症回退、错误映射、用户隔离、历史、用药拦截、失败不落库、回滚等。
@@ -273,7 +275,8 @@ flowchart LR
 
 | 路由 | View | 主要 API | 当前真实状态 |
 | --- | --- | --- | --- |
-| `/login` | `views/login/LoginView.vue` | `api/auth.ts login` | 登录页已接线；无注册 UI，页面提示先调 register；运行时未验证 |
+| `/login` | `views/login/LoginView.vue` | `api/auth.ts login` | 登录页已接线，含“立即注册”入口；PHASE 29 Playwright 实测 PASS |
+| `/register` | `views/login/RegisterView.vue` | `api/auth.ts register` | 自助注册（默认 user 角色）；PHASE 29 新增并 Playwright 实测 PASS |
 | `/dashboard` | `views/dashboard/DashboardView.vue` | `stores/user.ts fetchProfile` | 四张静态入口卡，无聚合数据请求 |
 | `/health/profile` | `views/health/ProfileView.vue` | `api/health.ts` 全套 | 档案/记录/详情/趋势页面完整；运行时未验收 |
 | `/sport` | `views/sport/SportHomeView.vue` | `api/sport.ts` | 运动首页 |
@@ -282,7 +285,7 @@ flowchart LR
 | `/sport/history` | `SportHistoryView.vue` | recommendations list | 历史列表 |
 | `/sport/history/:id` | `SportAdviceDetailView.vue` | recommendation detail | 详情 |
 | `/sport/library` | `SportLibraryView.vue` | infos/diseases/types | 运动资料 |
-| `/ai/chat` | `views/ai/ChatView.vue` | `api/ai.ts agentChat` | 问答/授权/引用/草稿确认；无历史会话 UI |
+| `/ai/chat` | `views/ai/ChatView.vue` | `api/ai.ts offlineChat/agentChat/listConversations/listMessages` | 离线问答、授权/引用/草稿、历史会话；在线模式与额度 UI 的历史状态须以当前源码为准，PHASE35 未做浏览器运行态回归 |
 | `/:pathMatch(.*)*` | `views/error/NotFound.vue` | — | 404 |
 
 **组件**
@@ -296,9 +299,9 @@ flowchart LR
 - `frontend/src/stores/user.ts`：user/login/fetchProfile/logout；`hasPerm` 未被页面使用。
 
 **未接线/未完成（UI 事实）**
-- `api/auth.ts` 的 `register`、`refreshToken` 无页面调用。
-- `api/ai.ts` 的 `listConversations`、`createConversation`、`listMessages` 无 UI 调用；ChatView 只用 `agentChat`，清空仅清前端状态。
-- 无用户/角色/菜单管理页面；无注册页。
+- `api/auth.ts` 的 `refreshToken` 仍无页面调用（`register` 已由 `/register` 使用）。
+- `api/ai.ts` 的 `listConversations`、`listMessages` 已由 ChatView 历史会话抽屉使用；`createConversation` 仍无页面调用（“新建会话”走清空本地状态，首问自动建会话）。
+- 无用户/角色/菜单管理页面；注册页已由 PHASE 29 补齐。
 - 这些不等于后端 API 缺失，也不等于功能已验收。
 
 ---
@@ -367,6 +370,7 @@ flowchart LR
 
 **索引与数据**
 - 默认索引目录 `rag/data/indexes/public/1..4` 为历史纯向量索引，无 BM25 产物；若 active 指向这些目录，`search_hybrid` 会抛 `index_unavailable`（PHASE 15 P1-2，PHASE 16 明确未处理）。
+- PHASE16-FINAL（2026-11-28）：真实语料为 5 篇文档 / 18 切片（新增 `public-blood-lipid` 6 切片，来源与 URL 见 `deploy/knowledge/blood-lipid-source.md`）；active 索引 version 9（`public/9/faiss.index` + `bm25.index`，checksum `f6db18a4…a451`）。重新导入语料后文档自增 id 由 15–19 变为 20–24，按 docKey 评测结果不变（U5 证据）。
 - 混合索引产物在 `rag/data/indexes-step3b/3c/step4/step4fix`；DB 中 active 版本指向何处：`UNKNOWN`（未连库）。
 - 知识导入强制 public/draft；审核通过后才可检索。
 
@@ -374,7 +378,7 @@ flowchart LR
 - `deploy/docker-compose.yml` 没有 RAG 服务，也没有给 API 注入 `AIH_RAG_BASE_URL/AIH_RAG_TOKEN`；Go 默认 `127.0.0.1:18082`，Python 注释默认 `127.0.0.1:18080`；RAG 无 Dockerfile。
 - 因此“代码存在”“静态调用关系存在”均已核实；**“服务实际运行并联通”为 NOT_VERIFIED**。
 - `PHASE 15` RAG 质量审计：CONDITIONAL PASS（P1-1 无相关性阈值；P1-2 legacy 索引缺 BM25）。
-- `PHASE 16` 证据相关性门控：BLOCKED，未修复。
+- `PHASE 16` 证据相关性门控：**已由 PHASE16-R1（2026-11-28）实施**（阈值门控 + 真实语料索引）；PHASE16 原报告保留为历史证据，其 BLOCKED 结论已被取代。
 
 ---
 
@@ -384,21 +388,23 @@ flowchart LR
 | --- | --- | --- |
 | `backend/Dockerfile` | 后端 Linux 镜像 | `golang:1.27-alpine` 构建；`CGO_ENABLED=0 GOOS=linux`；`COPY . .`；运行阶段 `alpine:3.20`，非 root uid 10001 |
 | `frontend/Dockerfile` | 前端构建 + nginx | `node:22-alpine` 下 `npm install`、`npm run build`；`nginx:1.27-alpine` 提供 dist |
-| `deploy/docker-compose.yml` | 本地全栈编排 | mysql 8.0、redis 7-alpine、migrate（`migrate/migrate:v4.17.1`，只读挂 migrations）、api、web；**无 rag** |
+| `deploy/docker-compose.yml` | 本地全栈编排 | mysql 8.0、redis 7-alpine、migrate（`migrate/migrate:v4.17.1`，只读挂 migrations）、api、rag、web；不再挂载预算卷，也没有 budgetctl helper 服务 |
 | `deploy/nginx.conf` | Web 入口 | history fallback；`/api/` → `api:8080`，SSE buffering off；`/healthz` |
 | `backend/cmd/migrate` | 迁移入口 | 生产禁用 AutoMigrate，使用 golang-migrate |
 | `backend/cmd/seed` | 演示数据入口 | 默认 dry-run；仅允许 `_dev/_demo` 库、回环主机；`-yes` 才写 |
 | `Makefile` | 开发命令 | api/web/tidy/build/fmt/vet/test/seed/swag/migrate-*/up/down/logs/ps；`build` 输出 Windows `backend/bin/ai_health.exe` |
 
-**构建上下文风险（PHASE 13 U2 证据）**
-- `backend/` 无 `.dockerignore`，根目录也无；`frontend/.dockerignore` 存在。
+**构建上下文风险（PHASE 13 U2 证据；H4 校正）**
+- **H4 校正（2026-11-28）**：`backend/.dockerignore` 现已存在（2026-11-27 由后续阶段加入，H4 未修改），已排除 `.tmp/`、`.gobuild/`、`bin/`、`*.exe`、本地凭据文件、`.env`、`docs/`、`migrations/`、`**/*_test.go` 等；以下 PHASE 13 结论按历史证据保留，不再代表当前构建上下文。
+- 历史：`backend/` 无 `.dockerignore`，根目录也无；`frontend/.dockerignore` 存在。
 - `backend/Dockerfile` 的 `COPY . .` 会把 `backend/.tmp`（约 478 MB、3,278 文件）等带入 build stage；源码本身约 1.5 MB（排除缓存），上下文总计约 479.6 MB。
 - `backend/.tmp` 含旧 `api*.exe`、本地凭据文件、历史报告/探针脚本；这些不应进入构建上下文，更不能作为 Linux 构建/运行证据。
 - 最终运行镜像只 `COPY` 二进制与 `configs`，旧文件不会进最终镜像；但会进入 build stage、构建缓存与传输上下文。
 - 结论：若未来授权构建，应先建立最小构建上下文白名单或新增 `.dockerignore`（需单独授权，本阶段未改）。
 
 **当前 Docker 状态**
-- `PHASE 13 U2`（2026-11-27 18:05 起）：Docker CLI 可用，但 Engine 只读命令均返回 `permission denied while trying to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine`（RC=1），故该次探测为 `BLOCKED`。这是最近可核验证据；本阶段未执行 Docker 命令，当前会话状态 `UNKNOWN`（未重新验证）。
+- **P2-10-H4（2026-11-28，`VERIFIED_RUNTIME`）**：Docker Engine 可达（`docker version` server 29.3.1），现有业务容器（api/mysql/redis/rag/web）均 running+healthy，容器 ID 与 StartedAt 与 H4 基线一致（未被重建）；详见 `docs/p2-10-h4-report-2026-11-28.md`。生产预算卷 `aihealth-budget-*` 在本阶段**未创建**（H4 仅用 h4test-* 临时卷做隔离验证并清理）。
+- 历史：`PHASE 13 U2`（2026-11-27 18:05 起）：Docker CLI 可用，但 Engine 只读命令均返回 `permission denied while trying to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine`（RC=1），故该次探测为 `BLOCKED`。
 - 既有容器 `114c608b3d0a`（`elegant_poitras`，`golang:1.27.4-bookworm`，`Exited(0)`）属于外部资源，未做 start/stop/restart/rm/exec/logs/inspect。
 - `PHASE 8E` 源码挂载/Go 构建仍 `BLOCKED`；`PHASE 13 U1`（2026-11-27 13:54）仅以 `--pull=never` 在既有 playwright 镜像中执行 `printf`，无项目挂载、无 Go 构建，不构成挂载或构建授权。
 - Windows Go 构建结果不得作为 Linux Docker 构建/运行证据。
@@ -417,7 +423,7 @@ flowchart LR
 | 前端类型检查 | `npm run type-check`（`vue-tsc --noEmit`） | Node 22 | 本阶段未运行；PHASE 14 历史通过 |
 | 前端构建 | `npm run build`（`vue-tsc --noEmit && vite build`） | Node 22；PHASE 14 曾因 esbuild spawn EPERM 失败 | `NOT_VERIFIED` |
 | 前端单元测试 | 无框架/脚本 | — | 不存在 |
-| 真实 DeepSeek | 无自动测试 | API Key、网络、授权 | 禁止/未运行 |
+| 远程模型调用 | Provider 固定 Mock，远程客户端已移除 | 不适用 | PHASE35-FINAL 静态扫描与 Go 测试通过；真实模型调用已不在当前支持路径 |
 
 **原则**：不得为了编写/更新地图运行测试；不得把 skip 当作 PASS；不得把 Windows 构建结果当 Linux 证据。
 
@@ -426,12 +432,12 @@ flowchart LR
 ## 11. 文档地图
 
 ### 11.1 当前事实文档
-- `README.md`：项目总览、启动、19 表、AI 供应商、部署约束。**注意 `:170-172` 关于“健康管理前端仍为占位”的描述已过时**，其余总览可用。
+- `README.md`：项目总览、启动、19 表、AI 当前采用本地 Mock 与离线 RAG、部署约束。历史阶段内容仍是历史快照。
 - `docs/architecture.md`：分层、依赖方向、关键决策、中间件顺序，基本与源码一致。
 - `docs/database.md`：19 表、关联、连接/事务、知识库表，准确。
-- `docs/api.md`：接口清单与鉴权；大部分准确，但 `:1025-1028` 明确记录 60007 映射差异 `IMPLEMENTATION GAP — NOT FIXED`。
-- `docs/ai.md`：DeepSeek、预算、Agent/RAG 设计；`:254` 关于“健康档案前端仍为占位/运动资料仍为桩”部分过时。
-- `docs/health-privacy.md`：隐私检查清单；`:81` 与 `:94` 关于“AI 模块仍为 stub/第三方模型未接入”已过时（PHASE 14 已有受控上下文与逐次授权；外部模型治理仍 PENDING）。
+- `docs/api.md`：接口清单与鉴权；已更新 AI Provider、远程模型与预算移除状态。
+- `docs/ai.md`：Agent/RAG 与问安离线流程（预算章节已标注移除）；历史 DeepSeek 设计段落应按 PHASE35-FINAL 移除报告理解，不表示当前具备远程调用能力。
+- `docs/health-privacy.md`：隐私检查清单；PHASE35-FINAL 已补充当前 Provider 固定 Mock、无远程模型传输路径的状态。更早版本对第三方处理的描述为历史决策快照。
 - `docs/seed.md`：Seed 安全限制与演示数据，准确。
 
 ### 11.2 架构与业务设计
@@ -532,17 +538,28 @@ flowchart LR
 | KNOWLEDGE_QA 引用校验 | `VERIFIED_STATIC` | `ai_service.go:531-592` |
 | 无证据不调模型 | `VERIFIED_STATIC`（代码）/ `NOT_VERIFIED`（运行） | `finishNoEvidence`；测试未在本阶段运行 |
 | PERSONAL_HEALTH 逐次授权 | `VERIFIED_STATIC` | `ai_agent_service.go:106-139`、`health_context.go` |
-| RAG 相关性门控 | `BLOCKED` | PHASE 16 报告；无可靠阈值，RRF 非相关性 |
+| RAG 相关性门控 | `VERIFIED_RUNTIME`（PHASE16-FINAL / FINAL-DELIVERY，2026-11-28） | `rag.min_faiss_score` 默认 0.55；`applyRelevanceGate` 在 RRF/rerank/降级三条路径统一执行：语义≥0.58 直接保留；灰区 [0.55,0.58) 要求同一片段有 BM25 词法佐证；低于 0.55 仅接受“FAISS 第 1 + BM25 第 1 + BM25≥1.5 + FAISS≥0.45”的双通道领先救援；分数缺失仍 fail-closed。真实 5 文档/18 切片实测定量：34 条六类校准集 23/23 相关命中、11/11 正确无证据、0 误杀/0 误放行；冻结 22 条 hit@1=20/22、top3=1.0。**取代 PHASE16-R1 的遗留结论** |
 | RAG 代码与静态调用 | `VERIFIED_STATIC` | Go client、Python 10 端点（含 health 与 rerank/status） |
-| RAG 容器部署/联通 | `NOT_VERIFIED` | Compose 无 rag；端口/地址不一致；未运行 |
-| 19 表与 Entity 映射 | `VERIFIED_STATIC` | migrations、entity、`docs/database.md`、一致性测试 |
-| 数据库实际迁移状态 | `NOT_VERIFIED` | 本阶段未连接 MySQL |
+| RAG 容器部署/联通 | `VERIFIED_RUNTIME`（FINAL-DELIVERY，2026-11-28） | 六服务 Compose 运行；RAG 镜像 `ai-health-rag:p16final-20261128`（容器 `a23b066d7b30`，healthy）；active 索引 version 9；API→RAG 内部检索、documentKey、无证据降级实测通过；RAG 不对外暴露端口 |
+| 19 表与 Entity 映射 | `VERIFIED_STATIC` | migrations、entity、`docs/database.md`、一致性测试；PHASE30 仅新增两列，不新增表 |
+| 数据库实际迁移状态 | `VERIFIED_RUNTIME`（PHASE 30） | MySQL 8.0.46；`schema_migrations=7, dirty=0`；19 张应用表 + schema_migrations；`sys_user.online_deepseek_used`、`ai_message.answer_source` 存在；5 文档/18 切片；索引 9 active |
+| 问安离线模板问答 | `VERIFIED_RUNTIME`（PHASE 30，历史） | `POST /ai/offline/chat` 当时返回 offline/no_evidence/online_required；当前源码个人/运动意图返回 `agent_required`。引用来自本地库，无 Provider/预算增量 |
+| 在线终身额度 | **已移除**（CLEANUP-01，2026-11-30） | PHASE30 曾实现条件 UPDATE 预占与 `60008`；路由、Service、DTO、错误码均已删除；Migration 7 的两列保留为历史结构，不参与当前功能 |
+| 在线单次 Generate | 历史实现（2026-11-30 起不再可达） | PHASE30 的 `generateOnlineOnce`/`GenerateOnce` 语义仅作历史证据；当前 `llm.FromConfig()` 固定返回本地 Mock，远程调用路径已删除 |
 | 前端页面/路由 | `VERIFIED_STATIC` | `router/index.ts`、views |
-| 前端类型检查/构建 | `NOT_VERIFIED` | 本阶段未运行；PHASE 14 历史 type-check 通过、build 曾 EPERM |
-| 前端历史会话 UI | `NOT_VERIFIED` / 缺口 | API 存在，ChatView 未接线 |
-| 管理端用户/角色/菜单 UI | 缺口 | 前端无对应页面；API 存在 |
-| Docker Engine 可达性 | `UNKNOWN`（最近证据 `BLOCKED`） | PHASE 13 U2（2026-11-27 18:05 起）named pipe 权限拒绝；本阶段未重探，当前会话状态未重新验证 |
-| Linux Go 构建通道 | `BLOCKED` | PHASE 8E；U1 仅无挂载最小容器 |
+| 前端类型检查/构建 | `VERIFIED_RUNTIME`（PHASE 30） | `npm run build`（vue-tsc + vite）PASS；运行 Web 镜像 `ai-health-web:p30-20261128`；Playwright 注册/登录/离线问答/额度 3/3→0/3/来源/历史 PASS，0 console error |
+| 前端历史会话 UI | `VERIFIED_RUNTIME`（PHASE 29） | ChatView 历史会话抽屉：列表/刷新/新建/点击加载；Playwright 实测（空会话 + 0 console error） |
+| 前端注册页 | `VERIFIED_RUNTIME`（PHASE 29） | `/register` 自助注册 → 登录 → 默认 user 角色；Playwright + API 冒烟 PASS |
+| 管理端用户/角色/菜单 UI | 缺口 | 前端无对应页面；API 存在（PHASE 29 判定 P2 不实施） |
+| Docker Engine 可达性 | `VERIFIED_RUNTIME`（2026-11-28，PHASE 30） | 六服务 healthy；PHASE 30 仅重建 api/web（api `ai-health-api:p30-20261128` 容器 `efbcc23b94f4`；web `ai-health-web:p30-20261128` 容器 `f41837e4871a`），RAG/MySQL/Redis 容器 ID 未变 |
+| （历史，已移除）预算 Docker 持久化（H4） | 部分 `VERIFIED_RUNTIME` | helper 镜像构建+来源摘要一致、临时卷上 provision/init/export/verify/advance/check/backup 集成通过；**生产预算卷未创建**，首次真实初始化未执行 |
+| （历史，已移除）API 生产预算卷挂载与 Mock 严格预算（F6） | `VERIFIED_RUNTIME`（2026-11-28，P2-10-F6） | API 挂载 epoch ro / data rw（不挂 export）；Mock 请求产生真实 Ledger/Anchor/Watermark（records=6 used=3）；API 容器重建后预算数据不变；隔离卷与隔离 API 启动 fail-closed 通过；详见 `docs/p2-10-f6-api-budget-runtime-2026-11-28.md` |
+| 普通部署 Mock 强制门禁（F8） | `VERIFIED_RUNTIME`（2026-11-28，P2-10-F8） | Compose 固定注入 provider=mock/model/base_url/api_key 为空；合成敌意 env-file、宿主机 AI/H_AI_* 变量、真实 p30.env 作为输入均解析为 Mock；缺必需 secret 时 compose 配置 fail-closed；配置层显式 mock 会清空真实 Provider 物料；详见 `docs/p2-10-f8-deployment-safety-durability-2026-11-28.md` |
+| （历史，已移除）预算写入目录持久化与恢复门禁（F9） | `VERIFIED_RUNTIME`（隔离） | Watermark/Anchor rename 后父目录 fsync + 失败 fail-closed 测试 15 项；ledger 首次创建目录 fsync；restore-volumes.ps1 G0-G4 补齐并由 test-restore-guard.ps1 28 项正负向测试通过（含 F7 备份隔离恢复哈希一致）；宿主机断电/异机备份仍 NOT VERIFIED；详见 `docs/p2-10-f9-budget-durability-restore-closure-2026-11-28.md` |
+| F9 修复进入运行镜像（F10/R4/R5） | `VERIFIED_RUNTIME` | 运行容器 `aihealth-api` 镜像 `ai-health-api:f10-20261128`（`sha256:022659a4…19be`）；R4 提取运行二进制 SHA-256 `2E111CC2…01DF` 含 F9 专属字符串、与 F9 源码复现构建一致；syscall 级 fsync 观测仍 NOT VERIFIED |
+| 生产 API 镜像身份固化（R5-A） | `VERIFIED_RUNTIME`（配置解析） | 新增受版本控制 `deploy/docker-compose.production-api.yml`（仅 `api.image: ai-health-api:f10-20261128`）；F6 回滚基线加独立 tag `ai-health-api:f6-rollback-20261128`（仍 `6fec80a0…73b5`）；`docker compose config` 叠加后 api.image 解析为 F10 tag；Mock Gate 32 checks PASS；**运行容器未重建**（仍引用 git-ignored 临时 override，需下次授权部署切换到正式 override） |
+| 敏感配置 `_FILE` 注入（R6-D） | `VERIFIED_STATIC` + 单测 | Go：`config/secretfile.go` 统一解析 `NAME`/`NAME_FILE`，覆盖 MySQL DSN、Redis 口令、JWT Secret、两个内部 Token、AI Key；Python：`rag/app/config.py` 同规则覆盖两个内部 Token。`_FILE` 优先、两者并存即拒绝启动、文件缺失/为空/是目录/超 64KB 一律 fail-closed；错误文案不含内容；显式 mock 不读取 AI Key。Compose 改为 `/run/secrets/*` 只读挂载 + `MYSQL_*_PASSWORD_FILE`，mysql healthcheck 免密，migrate 运行时拼 DSN。**运行态未验证**（本阶段禁止重建容器）；详见 `docs/p2-10-r6d-secure-secret-injection-2026-11-28.md` |
+| Linux Go 构建通道 | `BLOCKED`（PHASE 8E 历史结论仍保留） | H4 未重新验证该历史通道；预算 helper 相关实现与构建已在 2026-12-01 移除 |
 | 历史阶段状态 | 见报告 | PHASE 14 CONDITIONAL PASS、15 CONDITIONAL PASS、16 BLOCKED、17 PASS（盘点） |
 
 ---
@@ -556,6 +573,18 @@ flowchart LR
 5. **历史报告**：只新增引用，不批量改写；过时事实在“文档地图”标注，不直接改历史报告。
 6. **轻量原则**：本图保持导航与调用链级别，不复制完整源码；单节膨胀时优先链接具体文件。
 7. **变更记录**：每次更新在文件顶部更新基线与日期；必要时在本节追加一行“YYYY-MM-DD：变更摘要”。
+   - 2026-11-28：PHASE 30 更新——Migration 7 新增 `sys_user.online_deepseek_used` 与 `ai_message.answer_source`；新增 `POST /ai/offline/chat`、`GET /ai/online-quota`；`AIService.OfflineChat` + `offline_answer.go` 本地模板问答；在线路径 `generateOnlineOnce` + `GuardedClient.GenerateOnce`（sent 语义）与终身额度原子扣减（60008）；前端问安默认离线/在线/额度/来源；API/Web 镜像 p30；预算 12/6/6→26/13/13（7 次合法 Mock 在线验收，无手工改写）；真实 DeepSeek 未调用。
+   - 2026-11-28：PHASE 29 更新——新增 `/register` 注册页与 AI 历史会话抽屉（只读）；管理端 UI、移动端记录表卡片化保留为已知限制；Rerank 评估结论 KEEP_DISABLED；真实 DeepSeek 仍为 0 次（前置核查 BLOCKED）；Web 镜像更新为 `ai-health-web:p29-20261128`（仅重建 web）。
+   - 2026-11-28：P2-10-H4 更新——构建/部署地图新增 budgetctl helper 镜像、`deploy/budget/` 运维工具、预算命名卷与预算启动门禁 override；校正 `backend/.dockerignore` 存在性；Docker Engine 状态更新为 `VERIFIED_RUNTIME`（仅报告范围，不代表生产预算就绪）。
+   - 2026-11-28：P2-10-F9 更新——API Watermark/Anchor/ledger 首次创建补父目录 fsync（失败 fail-closed、注入点测试）；restore-volumes.ps1 补齐 G0-G4 并提供 test-restore-guard.ps1；隔离恢复验证通过；持久性/恢复/异机分层结论见 F9 报告。
+   - 2026-11-28：P2-10-F8 更新——普通部署 Compose 固定注入 Mock（不再插值 AI_PROVIDER/AI_MODEL/AI_BASE_URL/AI_API_KEY），配置层在显式 AIH_AI_PROVIDER=mock 时清空真实 Provider 物料；新增 deploy/verify-mock-gate.ps1 与 deploy/MOCK-DEPLOYMENT.md；预算持久性/恢复边界见 F8 报告。
+   - 2026-11-28：P2-10-F6 更新——Mock provider 显式配置 `AIH_AI_CALLCOUNTER_PATH` 时同样启用严格预算；GuardedClient 在请求 model 为空时以 Provider 名称记账；API 生产预算卷挂载与 Mock 预算运行时验收 `VERIFIED_RUNTIME`。
+   - 2026-11-28：PHASE 28 更新——Web 由当前源码重建为 `ai-health-web:p28-20261128`（仅重建 web，新增 `deploy/docker-compose.production-web.yml`），Playwright 六页面 0 console error；清理 2 个无引用项目镜像与 2 个重复标签（23→21），临时测试缓存清理；README/RAG README/docs 索引更新；DeepSeek 前置检查完成（Key 文件存在但未挂载、API Mock、预算 12/6/6、deepseek override 就绪），本阶段未执行真实调用；详见 `docs/phase-28-final-delivery-closure-2026-11-28.md` 与 `docs/phase-28-project-cleanup-2026-11-28.md`。
+   - 2026-11-28：FINAL-DELIVERY 更新——构建并运行 `ai-health-rag:p16final-20261128`（仅重建 RAG），Python `documentKey` 透传进入正式镜像；API↔RAG、索引 version 9、docKey 与引用链路实测；修正 GORM schema 测试（19 Model/表、ALTER TABLE 解析、draft 模型标签、000006 回滚恢复）与运动草案测试，`go test ./...` 全绿；Web 前端 `npm run build` 与浏览器冒烟通过；新增毕业交付手册与本阶段报告。
+   - 2026-11-28：PHASE16-FINAL 更新——补齐 `public-blood-lipid`（6 切片，指南/食养指南真实来源）；门控新增灰区词法佐证 [0.55,0.58) 与双通道领先救援（FAISS 第 1 + BM25 第 1 + BM25≥1.5 + FAISS≥0.45）；检索/引用增加稳定 `documentKey` 与 `chunkIndex`（Go repository/response、RAG schemas 源码）；评测集切换为 docKey 身份（retrieval v2 / QA v2）并新增 34 条六类校准集与 Go 生产路径评测工具；重建 hybrid 索引 version 9；API 镜像更新为 `ai-health-api:p16final-20261128`（仅重建 api）；RAG 镜像未重建（Python docKey 透传为源码改动，待下次 RAG 重建生效）。详见 `docs/phase16-final-rag-knowledge-completion-2026-11-28.md`。
+   - 2026-11-28：PHASE16-R1 更新——移除 PHASE30 巡检占位知识（4 文档/12 切片），导入 4 篇真实健康知识文档（高血压基础/高血压饮食与生活方式/血糖指标/运动强度与心率，共 12 切片），重建 hybrid 索引（FAISS+BM25，version 7）并激活；新增证据相关性门控 `applyRelevanceGate` + 配置 `rag.min_faiss_score`（默认 0.55，env `AIH_RAG_MIN_FAISS_SCORE`）；22 条冻结评测集实测 hit@1=17/22、期望文档命中 18/19、域外查询 0 证据。
+   - 2026-11-28：P2-10-R6-D 更新——新增 `backend/internal/config/secretfile.go`（`NAME_FILE` 只读文件注入、fail-closed、冲突即拒绝）；`config.Load` 六项敏感配置改走统一解析；`rag/app/config.py` 同步；`deploy/docker-compose.yml` 改用 Compose secrets（`AIH_SECRETS_DIR` 必填）+ `MYSQL_*_PASSWORD_FILE` + 免密 healthcheck + migrate 运行时读 DSN；新增 `deploy/SECRETS.md`、`.env.example` 去密钥化、`verify-mock-gate.ps1` 增至 82 项（含"environment 无明文密钥"断言）。
+   - 2026-11-28：P2-10-R5 更新——新增 `deploy/docker-compose.production-api.yml`（正式镜像 override，固定 F10 tag）；F6 回滚基线独立 tag；`errcode` 新增 `Err`/`Unwrap`/`WithErr` 与 `ErrAIQuotaExceeded`(60007/429)，`ai_service.mapLLMError` KindQuota 改映射为该错误；`docs/api.md` 差距记录关闭。
 
 ---
 

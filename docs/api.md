@@ -979,9 +979,19 @@ high 结果除 `riskLevel`、`seekMedicalAttention`、`warnings` 外，`plan` �
 | GET | /conversations/:id | 会话详情 |
 | GET | /conversations/:id/messages | 消息分页 |
 | DELETE | /conversations/:id | 软删会话 |
-| POST | /chat | 提问，按用户限流 20 次/分钟 |
-| POST | /agent/chat | 统一意图入口，按用户限流 20 次/分钟 |
-`/chat` 的 `data` 结构：
+| POST | /chat | 兼容入口，按用户限流 20 次/分钟；Provider 固定为本地 Mock，不访问远程模型，也不使用在线额度字段 |
+| POST | /agent/chat | 统一意图入口，按用户限流 20 次/分钟；Provider 固定为本地 Mock；个人健康/运动意图进入各自授权或确认流程 |
+| POST | /offline/chat | **问安离线公共知识问答**：本地 RAG + 规则/模板；不调用模型、不依赖外部服务。前端默认入口 |
+
+`/offline/chat` 与 `/chat` 共用 `ChatReq`（`message`、可选 `conversationId`），响应共用 `ChatAnswer`：
+
+- `source=offline`、`mode=offline`（有证据）或 `no_evidence`（无证据拒答）、`model=""`、`usage=null`；
+- 命中个人健康/运动意图时返回 `mode=agent_required`，**不读取个人健康数据**，提示前往对应业务功能；
+- 离线引用只来自本地知识库，`sourceUrl` 为空时前端不渲染链接。
+
+在线额度错误码 `60008` 与调用预算错误码 `60007` 均已随对应功能移除，当前错误码表中不再存在。
+
+`/offline/chat` 的 `data` 结构（有证据）：
 
 ```json
 {
@@ -989,19 +999,30 @@ high 结果除 `riskLevel`、`seekMedicalAttention`、`warnings` 外，`plan` �
   "userMessageId": "5001",
   "assistantMessageId": "5002",
   "answer": "……",
-  "model": "deepseek-flash",
-  "usage": {"promptTokens": 280, "completionTokens": 40, "totalTokens": 320},
-  "citations": [],
-  "retrieval": {"strategy": "hybrid", "candidateCount": 0, "returnedCount": 0, "contextChunks": 0, "rerankUsed": false},
+  "model": "",
+  "usage": null,
+  "citations": [{"chunkId": "91", "documentTitle": "……", "sourceName": "……", "snippet": "……"}],
+  "retrieval": {"strategy": "offline_template", "candidateCount": 5, "returnedCount": 5, "contextChunks": 5, "rerankUsed": false},
   "insufficientEvidence": false,
-  "evidenceStatus": "none",
-  "mode": "model"
+  "evidenceStatus": "cited",
+  "mode": "offline",
+  "source": "offline"
 }
 ```
 
+历史消息 `answerSource` 为 `offline`；旧消息为 `null`（前端显示“历史回答（来源未记录）”）。`online` 仅是历史数据取值，当前后端不再产生该值。
+
 `/chat` 不支持 SSE。请求 DTO 保留 `stream` 字段用于兼容识别，但传 `stream=true` 会被拒绝，不会返回 `text/event-stream`。
 
-`POST /agent/chat` 请求字段：`conversationId`（可选）、`message`（必填）、`healthDataConsent`（仅对当前请求有效）及 `symptomFlags`（运动意图可选）。响应含 `intent`（`KNOWLEDGE_QA`、`PERSONAL_HEALTH`、`SPORT_RECOMMENDATION` 或 `CLARIFY`），并按结果包含 `answer`、`sportDraft`、`consentRequired`、`dataCategories`/`dataCategoriesUsed` 等字段。分类由硬编码关键词规则匹配，不是模型规划器。个人健康数据流与现行隐私承诺存在治理冲突，状态为 `PENDING USER GOVERNANCE DECISION`；本说明不代表批准该数据流。
+`POST /agent/chat` 请求字段：`conversationId`（可选）、`message`（必填）、`healthDataConsent`（允许本次读取个人健康数据）、`healthThirdPartyConsent`（既有逐次授权门槛字段；当前不触发第三方模型传输）及 `symptomFlags`（运动意图可选）。两个授权字段均只对当前请求有效，缺省为 `false`。响应含 `intent`（`KNOWLEDGE_QA`、`PERSONAL_HEALTH`、`SPORT_RECOMMENDATION` 或 `CLARIFY`），并按结果包含 `answer`、`sportDraft`、`consentRequired`、`consentMissing`、`dataCategories`/`dataCategoriesUsed` 等字段。分类由硬编码关键词规则匹配，不是模型规划器。
+
+个人健康数据第三方处理规则（2026-11-28 已确认的治理决策，代码已实施）：
+
+- **双重授权**：`PERSONAL_HEALTH` 必须 `healthDataConsent` 与 `healthThirdPartyConsent` 同时为 `true`；任一缺失即不读取、不发送，返回 `consentRequired=true` 与 `consentMissing`（取值 `healthData` / `thirdParty`）。缺省字段、非布尔值均按未授权处理。
+- **数据范围**：仅当前问题涉及的 7 项数值指标（身高、体重、血糖、收缩压、舒张压、心率、睡眠时长）中的必要子集；病史与过敏史不进入上下文。当前 Provider 固定为 Mock，不向远程模型传输。
+- **生命周期**：逐次授权，不落库、不跨请求复用、不因上一轮同意而默认同意下一轮。
+- **撤回边界**：可停止后续授权读取与本地处理；当前代码没有 DeepSeek 或其他远程模型传输路径。
+- **验证状态**：授权门控、指标最小化与上下文边界已有 Go 测试覆盖；本阶段未做数据库、RAG 服务或真实浏览器运行态验证。本说明不构成法律合规、医疗数据合规或生产级隐私安全认证。
 
 ## 内部知识接口（非普通用户 API）
 
@@ -1024,5 +1045,5 @@ Python RAG sidecar 的 `/internal/v1/...` 是另一个服务的路由，不应�
 
 ### AI 上游说明
 
-后端使用 OpenAI 兼容协议，真实供应商冻结为 DeepSeek，`mock` 仅用于离线开发。实际生产目标校验与未验证事项见 [ai.md](./ai.md)。
-错误响应仍由统一响应层生成；预算耗尽要求的冻结目标为 60007/HTTP 429/不可重试，但当前实现映射存在差异，标记为 `IMPLEMENTATION GAP — NOT FIXED`。其他错误的逐场景运行时映射未经本阶段验证。
+后端 Provider 工厂固定返回本地 Mock；远程 OpenAI-compatible 客户端、DeepSeek API Key 配置和端点白名单已移除。问安离线问答使用本地 RAG 与模板。
+调用预算（CallCounter / Epoch / budgetctl）与在线额度均已移除；当前 AI 错误码为 `60001`–`60006`，历史报告中的 `60007`/`60008` 仅作历史记录。

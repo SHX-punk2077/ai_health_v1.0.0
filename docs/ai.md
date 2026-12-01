@@ -1,42 +1,31 @@
-# 大模型接入（DeepSeek 单一供应商）
+# 问安离线问答与 AI 服务边界
 
-> **当前状态（2026-11-26）**：真实供应商冻结为 DeepSeek；`mock` 是离线模式。源码含 Agent、健康上下文、运动建议和 RAG 接线，但 PHASE 9 仅做静态盘点，Go 构建/测试、sidecar 联调与真实 DeepSeek 调用均未完成当前运行时验收。旧阶段描述以下文案保留为历史快照时，以本节及 PHASE 9 报告中的当前状态为准。
+> **当前状态（PHASE35-FINAL，2026-11-30）**：问安默认通过本地 RAG 检索和规则/模板回答，不需要模型 API Key。Go LLM Provider 工厂固定返回 Mock；DeepSeek/OpenAI-compatible HTTP 客户端和专用部署配置已移除。在线额度历史字段与 Migration 按冻结要求保留；调用预算逻辑已于 2026-12-01 移除。当前没有远程模型调用能力。以下旧阶段实现细节如与当前代码冲突，以本说明及 PHASE35-FINAL 报告为准。
 
 ## 1. 位置与分层
 
 ```
-handler.Chat / AgentChat  →  AIService / AIAgentService  →  internal/ai/llm（OpenAI 兼容 Client）  →  DeepSeek
-                     ↓                              ↑
-              repository.AIRepo          RAG Sidecar（Python，/internal/v1/retrieval/*）
+ChatView → offlineChat() → /api/v1/ai/offline/chat → AIHandler.OfflineChat → AIService.OfflineChat
+  → Go RAG Client → Python FastAPI → FAISS/BM25/RRF → 规则/模板答案与 citations
 ```
 
-- 上游使用 **OpenAI 兼容协议**（`POST {base_url}/chat/completions`）；当前冻结为 DeepSeek 单一真实供应商，不得通过改配置切换其他厂商。
-- 配置见 `internal/config/config.go` 的 `AIConfig` 与 `aiPresets`；
-  `ApplyDefaults()` 在启动时按 `provider` 补齐 `base_url` / `model`，显式配置优先。
-- 业务层（对话、上下文、落库）不感知厂商差异；厂商私有能力只在 `internal/ai/llm` 内做能力探测，
-  禁止把厂商名散落到 service 里。
+- 当前公开知识问答走独立的 `OfflineChat`，不调用 LLM Client。
+- `internal/ai/llm` 保留统一请求/错误类型、GuardedClient 和 Mock；`FromConfig()` 固定返回 Mock。
+- 配置不接受远程 Provider、模型端点或 API Key；遗留环境变量不能改变 Provider。
 
 ## 2. 供应商与模式
 
-| provider | 厂商 | base_url | 默认模型 | 控制台 |
-| --- | --- | --- | --- | --- |
-| 模式 | 用途 | 生产授权目标 |
+| 路径 | 行为 | 是否需要模型 Key |
 | --- | --- | --- |
-| `deepseek` | 唯一允许的真实供应商 | model `deepseek-flash`，base_url `https://api.deepseek.com`（不带 `/v1`） |
-| `mock` | 离线开发与测试，不访问真实供应商 | 不适用 |
-
-> 生产目标的白名单校验与通用配置 preset 存在差异：生产配置必须显式满足上述三元组。真实调用尚未通过运行时验收。
+| `/api/v1/ai/offline/chat` | 本地知识检索、模板回答、引用校验与无证据拒答 | 否 |
+| `llm.FromConfig()` | 固定构造本地 Mock，供既有服务与测试兼容 | 否 |
 
 ## 3. 配置项
 
 ```yaml
 ai:
   enabled: true             # 关闭后 /api/v1/ai/* 返回 503 / 60003
-  provider: "mock"          # mock 或 deepseek；生产目标还需通过白名单校验
-  base_url: ""              # 留空按 provider 预置
-  api_key: ""               # 只从环境变量注入
-  api_key_env: "AIH_AI_API_KEY"  # 旧名 AIH_LLM_API_KEY 兼容回退（打弃用告警）
-  model: ""                 # 生产须显式使用 deepseek-flash
+  provider: "mock"          # 固定为本地 Mock；不配置远程模型
   timeout: 30s              # 单次请求超时，上限 120s
   max_tokens: 1200
   temperature: 0.3
@@ -53,64 +42,28 @@ ai:
 `max_retries=1`。其中 `temperature=0`（确定性输出）与 `max_retries=0`（不重试）都是合法配置，
 无法用零值判断「是否配置」，因此这两个默认值在配置读取层（`Load` 的 `viper.SetDefault`）生效。
 
-环境变量（优先级最高）：`AIH_AI_PROVIDER` / `AIH_AI_BASE_URL` / `AIH_AI_MODEL` / `AIH_AI_API_KEY`。
-旧名 `AIH_LLM_API_KEY` 仍兼容回退，命中时启动日志打印弃用告警（`DeprecatedAPIKeyEnv`），
-新部署与文档只使用 `AIH_AI_API_KEY`。
+`AIH_AI_ENABLED` 可控制 AI 路由是否启用。旧 Provider、模型端点和 Key 环境变量不再读取，也不能启用远程模型。
 
-密钥放置规则（硬性）：
+密钥注入（P2-10-R6-D）：除环境变量外，所有敏感项都支持 `_FILE` 只读文件注入，
+Compose 已默认采用文件方式，容器 environment 中只保留路径：
 
-- **真实 API Key 只允许通过本地环境变量配置**（本地 shell 的 `export`、Docker Compose 的 `deploy/.env`）。
-- **禁止**写入 `backend/configs/config.yaml`、禁止提交到 Git、禁止写入评测报告与运行日志。
-- `config.yaml` 的 `ai.api_key` 保留兼容读取能力（旧部署仍可用），但只要该字段非空，
-  启动日志就打印一条**不含密钥内容**的安全告警（`AIConfig.APIKeyFromConfigFile`）；
-  即使环境变量最终胜出，只要文件里还残留值也会告警——因为文件本身可能被提交。
+| 敏感项 | 环境变量 | 文件变量 |
+| --- | --- | --- |
+| JWT Secret | `AIH_JWT_SECRET` | `AIH_JWT_SECRET_FILE` |
+| MySQL DSN | `AIH_MYSQL_DSN` | `AIH_MYSQL_DSN_FILE` |
+| Go → RAG 令牌 | `AIH_RAG_INTERNAL_TOKEN` | `AIH_RAG_INTERNAL_TOKEN_FILE` |
+| RAG → Go 令牌 | `AIH_INTERNAL_TOKEN` | `AIH_INTERNAL_TOKEN_FILE` |
+| Redis 口令 | `AIH_REDIS_PASSWORD` | `AIH_REDIS_PASSWORD_FILE` |
 
-启动期校验：未知 provider、非 mock 且启用 AI 但拿不到密钥，都直接失败（`AIConfig.CheckStartupKey`）。
-确实需要无密钥启动时显式设 `AIH_AI_ALLOW_NO_KEY=1`——它**只豁免启动期密钥检查**，不改变其他校验，
-也**不代表真实 LLM 调用可用**：无有效密钥时 `/api/v1/ai/chat` 仍会返回 503 / 60003。
-启动日志只输出 `api_key=已配置/未配置`，不打印密钥内容与来源变量名以外的信息。
+规则：`_FILE` 优先；两者同时设置视为配置冲突并**拒绝启动**；`_FILE` 指向的文件缺失/为空/不可读
+同样**拒绝启动**（绝不回退到环境变量）；错误信息与日志不含密钥内容。
+问安不使用模型 Key。详见 `deploy/SECRETS.md` 中保留的 JWT、MySQL 与 RAG Secret 说明。
 
-### 3.1 生产授权目标（S3-D-101）
+不配置任何模型 API Key。启动配置仍通过通用文件读取机制加载 JWT、MySQL 和 RAG 内部 Secret；该机制与模型 Key 无关。
 
-生产环境使用真实 Provider 时，启动期执行唯一授权目标校验
-（`AIConfig.CheckAuthorizedTarget`）。唯一允许的三元组：
+### 3.1 Provider 边界
 
-| 项 | 唯一允许值 |
-|---|---|
-| provider | deepseek |
-| model | deepseek-flash |
-| base_url | https://api.deepseek.com（不带 /v1） |
-
-行为：
-
-- provider=mock：豁免校验（离线开发/测试）。
-- AI 显式关闭（enabled: false）：豁免校验。
-- 其他真实 Provider、其他模型、其他 Base URL（含 /v1、http、其他域名）：
-  启动直接失败，进程不会监听端口，也不会连接数据库。
-- 校验发生在配置加载完成后，YAML 与环境变量最终生效值都必须满足三元组。
-- `AIH_AI_ALLOW_NO_KEY` 只豁免启动期密钥检查，不放宽本白名单。
-- Thinking：构造器 `BuildChatRequest` 无条件写 `{"thinking":{"type":"disabled"}}`
-  （无配置开关、无环境变量），由 `openai.go` 的序列化逻辑写入请求体；
-  生产请求因此显式关闭 DeepSeek Thinking，不依赖厂商默认值。
-- 启动成功日志新增 model 与 base_url 字段（不含任何密钥），原有 api_key 状态含义不变。
-
-生产最小配置示例（密钥只允许经环境变量/密钥注入）：
-
-- `AIH_AI_PROVIDER=deepseek`
-- `AIH_AI_MODEL=deepseek-flash`
-- `AIH_AI_BASE_URL=https://api.deepseek.com`
-- `AIH_AI_API_KEY=`（按部署密钥规范注入，禁止写入本文件/仓库）
-
-注意默认值陷阱：provider=deepseek 时 base_url/model 留空会回落到预置
-（`https://api.deepseek.com/v1`、`deepseek-chat`），二者均不在白名单内，启动会失败。
-生产必须显式设置上述环境变量。
-
-启动失败示例（只读日志，不含密钥）：
-
-- config: AI 生产目标未授权：provider="deepseek" model="deepseek-chat" base_url="https://api.deepseek.com"；只允许 provider=deepseek model=deepseek-flash base_url=https://api.deepseek.com（扩展须修改代码并通过新的安全审查）
-
-扩展流程：任何三元组变更必须修改代码常量、更新本文与白名单测试，并通过新的安全审查；
-不允许通过环境变量、配置文件或请求参数临时覆盖。
+Provider 工厂固定返回 Mock，不存在基于 YAML、环境变量或请求参数切换远程模型的路径。普通部署无需 DeepSeek 或其他模型 Key。离线知识问答仍通过独立 RAG 链路完成。
 
 ## 4. Prompt 设计
 
@@ -128,7 +81,7 @@ ai:
 使伪造的「资料结束」围栏或第二份资料块头不再是系统标记。替换是 1:1 rune 的，
 不删除原文、不改变长度，因此上述预算与 `truncated` 判定不受影响。
 
-**Step 4 历史快照**：当时未注入用户档案、健康记录或运动约束。后续代码已加入 Agent 健康上下文；当前隐私文档仍承诺健康数据不发送给外部模型。两者冲突尚未得到治理决策，标记 `PENDING USER GOVERNANCE DECISION`，本文件不修改隐私政策。
+个人健康咨询与运动建议的授权边界见 [api.md](api.md) 和 [health-privacy.md](health-privacy.md)。本地离线公共知识问答不把个人健康历史发送给模型服务。
 
 ## 5. 会话与落库
 
@@ -147,23 +100,17 @@ ai:
 | 场景 | 处理 |
 | --- | --- |
 | 单用户刷接口 | `RateLimit(uid, 20, 1min)`，超限 429 + 业务码 **20006**（`ErrTooManyRetry`） |
-| 上游 429 / 5xx | 按 `ai.max_retries` 立即重试（0~2，默认 1，无退避/抖动），仍失败映射由当前实现决定 |
-| 上游超时 | 按 `ai.timeout` 熔断本次请求，前端提示稍后重试，不写半截消息 |
-| 密钥失效 401 | 记录 error 日志但不回显上游报文，前端统一提示「AI 服务暂不可用」 |
+| RAG 内部调用失败 | 返回明确的检索错误，不伪装成有依据的答案 |
+| 没有可用证据 | 返回资料不足提示，不生成引用 |
+| 有效引用 | 校验后随回答返回，由前端展示来源 |
 
-密钥安全：真实 Key 应通过 `AIH_AI_API_KEY` 注入；`config.yaml` 保持空串；日志脱敏（不打印 Authorization）；
-仓库 `.gitignore` 已忽略 `.env` 与 `configs/local.yaml`。
+问安不调用第三方模型；JWT、MySQL、Redis 与 RAG 内部 Secret 使用通用 `_FILE` 机制，详见 `deploy/SECRETS.md`。
 
 ## 7. 本地验证
 
 ```bash
-# 1. 不花钱跑通链路
-AIH_AI_PROVIDER=mock go run ./cmd/api
-
-# 2. 切真实厂商
-AIH_AI_PROVIDER=deepseek AIH_AI_API_KEY=sk-xxx go run ./cmd/api
-
-# 3. 冒烟（需先登录拿 accessToken）
+# 本地运行需按开发环境提供 MySQL、JWT 和 RAG 配置；问安离线问答不需要模型 API Key。
+# 冒烟前需先登录取得 accessToken：
 curl -X POST http://127.0.0.1:8080/api/v1/ai/chat \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"content":"我最近血压 145/95，适合做什么运动？","stream":false}'
@@ -218,37 +165,30 @@ RAG 能力放在独立 Python Sidecar（`rag/`），Go 后端只保留「内部�
   **RRF 原始顺序**并标 `mode=rrf`、`degraded=true`、`degradedReason`，只有混合检索本身失败才返回 503/504。
 - 四模式评测：`rag/eval/retrieval_eval_set.json`（22 条）+ `rag/eval/run_retrieval_eval.py --modes vector,bm25,hybrid,rerank`；
   22 条实测 Top-1 0.9091 / 0.9091 / 0.9545 / 1.0，MRR 0.9545 / 0.9242 / 0.9773 / 1.0，nDCG@5 0.9664 / 0.9318 / 0.9832 / 1.0。
-- 问答闭环（Step 4 历史实现）：`POST /api/v1/ai/chat`（登录 + 20 次/分/用户限流）→ Go `AIService` 检索
-  `top_k=5`（Rerank 默认关闭；开启时候选 20）→ 上下文构建（单片 ≤800 rune、总量 ≤4000 rune，
-  块头带 chunk_id/document_id）→ LLM（provider 可配，联调用离线 mock）→ JSON 解析 →
-  引用回表校验（最多 5 条，标题与来源取自数据库，模型无法伪造）→ 单事务落库
-  （`AIRepo.AppendTurn` 同时写 user/assistant 两条消息，失败整轮回滚）。
-  默认策略是 FAISS+BM25+RRF，Rerank 关闭以免每问多约 1s。
+- 问答闭环：`ChatView` → `offlineChat()` → `/api/v1/ai/offline/chat` → `AIHandler.OfflineChat`
+  → `AIService.OfflineChat` → Go RAG Client → Python FastAPI 的 FAISS/BM25/RRF 检索
+  → 本地规则/模板答案及 `citations`。默认 Rerank 关闭，查询使用 FAISS+BM25+RRF。
 - 安全边界：急症关键词命中 → `safety.level=emergency` 且提示前置正文；用药类提问 → `caution`；
-  模型输出（正文或 `citations[].reason`）含停药/换药/调量建议 → **整段替换为固定安全话术并清空引用**
-  （关键词 + 6 字符否定窗口，属确定性规则，不构成医学语义安全保证）；无有效引用 → 前置免责声明；
-  检索失败 + 急症 → `mode=safety_fallback`，不调用模型。
-- 降级与错误码：未配置密钥 60003、模型超时 60001(504)、限流 60004(429)、上游异常 60002(503)/60005(502)、
-  跨用户访问 60006(403)、RAG 侧不可用 70008(503)/超时 70009(504)。
+  无可靠检索证据时返回资料不足，不伪造引用；检索失败 + 急症时走 `safety_fallback`。
+- 错误处理：跨用户访问返回 60006(403)，RAG 侧不可用返回 70008(503)/超时 70009(504)。
 - 会话接口：`GET/POST /api/v1/ai/conversations`、`GET /api/v1/ai/conversations/:id`、
   `GET /api/v1/ai/conversations/:id/messages`（支持 beforeSeq）、`DELETE /api/v1/ai/conversations/:id`。
   会话级方法带 `user_id` 过滤；消息级仓储方法只按 `conversation_id`，归属由服务层
   `requireConversation` 校验（纵深防御缺口，见 Step 4 报告 §21.1 M1）。
-- 上述知识问答链路使用**公共知识库**（`visibility='public'` + 已审核 + 当前版本切片）。Agent 后续新增个人健康意图与运动建议意图；个人健康咨询按请求授权门控。其健康数据进入外部模型上下文的治理冲突仍为 `PENDING USER GOVERNANCE DECISION`。
+- 上述知识问答链路使用**公共知识库**（`visibility='public'` + 已审核 + 当前版本切片）。个人健康咨询按请求授权门控；本地问答不发送健康数据到第三方模型。
 - Step 4 当时未实现 Agent 规划与工具调用、自动业务写入、流式/SSE、语音与多模态、
   私有知识库、前端 AI 对话页面；`ai_message` 未新增 citations/tool_calls/context_meta 字段，
   引用只在当次响应返回，不落库。
-- **真实 LLM 尚未完成验证**：Step 4 的联调与评测全部使用离线 `mock` provider 与本地伪 OpenAI 兼容服务，
-  未接真实厂商 Key；mock 的引用命中率 100% 不能外推，真实模型的 `insufficient_evidence` 行为、
-  引用准确率与幻觉率仍需用真实 Key 复跑 `rag/eval/run_qa_eval.py` 验证。
-- 详细验收数据见 [phase6-step3b-report.md](./phase6-step3b-report.md)、
-  [phase6-step3c-report.md](./phase6-step3c-report.md) 与 [phase6-step4-report.md](./phase6-step4-report.md)。
+- 远程 LLM Provider 与 OpenAI-compatible HTTP 客户端已移除；当前实现没有真实模型验收路径。
+- 阶段验收报告（phase6-step3b/3c/4 等）已按 2026-12-01 的仓库清理策略从版本库移除，不再随仓库分发。
 
-## 10. 当前预算与交付状态（2026-11-26）
+## 10. 调用预算（已于 2026-12-01 移除）
 
-- 当前预算按**调用次数**计量；Token 用量与人民币费用不是当前硬性额度。用户冻结的目标层级为 L2 每用户每日 10、L3 系统每日 200、L4 生命周期累计 200，按 Asia/Shanghai 日界并依 L2 → L3 → L4 检查；P5=`maxRetries+2`。这些是仓库 `AGENTS.md` 记录的用户给定冻结值，R8 原始文件/哈希尚未核验，勿将其表述为已核验原件。
-- 严格预算实现使用固定 Epoch 路径 `/app/budget/epoch.json`；Ledger 路径通过 `AIH_AI_CALLCOUNTER_PATH` 配置，Anchor 路径由 Ledger 路径加 `.anchor` 后缀确定。Epoch 保存预算周期/配置身份，Ledger 追加调用记录，Anchor 记录 ledger 水位完整性信息。缺文件/损坏等启动路径按 fail-closed 设计。
-- 配额耗尽的冻结目标是错误码 `60007`、HTTP `429`、不可重试；PHASE 9 静态盘点发现当前实现映射不一致，实际可能落为 HTTP 500。状态：**IMPLEMENTATION GAP — NOT FIXED**。R8 来源凭证待核验前不得据此自行改变代码或预算语义。
-- 预算 Epoch/Ledger 未在当前 Compose 中完成持久化挂载；RAG sidecar 尚无 Dockerfile/Compose 服务，Go 端口配置与 sidecar 默认端口不一致。Compose 的默认 JWT 密钥不安全；真实 DeepSeek 配置还要求受控密钥注入与显式授权目标。以上均为待修复/待部署设计事项，不是可直接运行的部署步骤。
+> 调用预算、CallCounter、Epoch、budgetctl 及相关部署脚本已从代码与 Compose 中删除；以下内容仅保留为历史背景，不再代表当前实现。
+
+- 历史预算按**调用次数**计量；Token 用量与人民币费用不是当前硬性额度。用户冻结的目标层级为 L2 每用户每日 10、L3 系统每日 200、L4 生命周期累计 200，按 Asia/Shanghai 日界并依 L2 → L3 → L4 检查；P5=`maxRetries+2`。这些是仓库 `AGENTS.md` 记录的用户给定冻结值，R8 原始文件/哈希尚未核验，勿将其表述为已核验原件。
+- 历史严格预算实现使用固定 Epoch 路径 `/app/budget/epoch.json`；Ledger 路径通过 `AIH_AI_CALLCOUNTER_PATH` 配置，Anchor 路径由 Ledger 路径加 `.anchor` 后缀确定。Epoch 保存预算周期/配置身份，Ledger 追加调用记录，Anchor 记录 ledger 水位完整性信息。缺文件/损坏等启动路径按 fail-closed 设计。
+- 配额耗尽的冻结目标是错误码 `60007`、HTTP `429`、不可重试；该映射已在 P2-10-R5-E 修复并由单测覆盖，运行镜像 `p16final-20261128` 包含该代码。R8 来源凭证仍未核验，不得据此自行改变预算语义。
+- 预算 Epoch/Data 使用固定命名卷；本 PHASE35 未修改预算、额度字段或 Migration。RAG 使用双向内部令牌 Secret；本 PHASE35 未读取或变更 Secret。
 - Agent 有四类意图：`KNOWLEDGE_QA`、`PERSONAL_HEALTH`、`SPORT_RECOMMENDATION`、`CLARIFY`；分类由关键词规则匹配，不是 LLM planner。拒绝健康数据授权时不调用健康上下文构建；运动建议仅先生成草稿，确认后才形成正式建议。
-- 健康档案前端仍为占位，Dashboard 主要为静态入口；AI 会话历史尚未在前端完整接入。运动资料 POST/PUT 仍为桩。PHASE 9 的结论是静态盘点，Go 编译/测试、前端构建、RAG 运行、真实 DeepSeek 和 Docker 运行时均未验证；PHASE 8E 维持 BLOCKED。
+- 历史阶段的 Go/Python/前端和部署验收只适用于各自记录的基线，不构成本阶段 Python RAG 或 Docker 运行时验证证据。
