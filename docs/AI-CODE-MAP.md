@@ -444,16 +444,14 @@ flowchart LR
 - `docs/architecture.md`、`docs/ai.md`、`docs/database.md`、`docs/api.md`、`docs/health-privacy.md`、`docs/seed.md`。
 
 ### 11.3 安全与隐私约束
-- `AGENTS.md`（常驻规则）、`docs/health-privacy.md`、`docs/seed.md`、`docs/api.md` 的鉴权/内部 token 章节。
+- 本地 AI 协作规则文件（`AGENTS.md` 等，不入库）、`docs/health-privacy.md`、`docs/seed.md`、`docs/api.md` 的鉴权/内部 token 章节。
 
 ### 11.4 历史阶段报告
-- `docs/phase*.md` 共 74 个；属于项目证据，**保留原样，不批量修改**。
-- 引用时必须标注阶段与日期，例如“PHASE 16（2026-11-27）结论 BLOCKED”。
+- 阶段报告（`docs/phase*.md` 等）已于 2026-12-01 从版本库移除，不再随仓库分发。
+- 如需引用历史结论，标注阶段与日期，例如“PHASE 16（2026-11-27）结论 BLOCKED”。
 
 ### 11.5 临时/待更新
-- `docs/README.md`：索引停留在 phase9/phase10，缺 PHASE 11–18 入口；`:60-61` Swagger 说明与实现不符（项目未注册 swagger 路由）。
-- `docs/phase17-legacy-code-inventory-report-2026-11-27.md`：代码清理候选证据，属于 T3，不是执行授权。
-- 本图与 `docs/phase18-ai-code-map-report-2026-11-27.md`：PHASE 18 交付。
+- `docs/README.md`：只索引保留的产品文档，不再列出历史阶段报告入口。
 
 ---
 
@@ -461,7 +459,7 @@ flowchart LR
 
 ### T0：所有任务必读
 
-1. `AGENTS.md`
+1. 本地 AI 协作规则（`AGENTS.md`，不入库）
 2. `README.md` 中当前有效的项目总览（忽略已标注过时段落）
 3. `docs/AI-CODE-MAP.md`（本文件）
 4. 当前阶段 Prompt

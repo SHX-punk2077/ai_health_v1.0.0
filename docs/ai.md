@@ -186,7 +186,7 @@ RAG 能力放在独立 Python Sidecar（`rag/`），Go 后端只保留「内部�
 
 > 调用预算、CallCounter、Epoch、budgetctl 及相关部署脚本已从代码与 Compose 中删除；以下内容仅保留为历史背景，不再代表当前实现。
 
-- 历史预算按**调用次数**计量；Token 用量与人民币费用不是当前硬性额度。用户冻结的目标层级为 L2 每用户每日 10、L3 系统每日 200、L4 生命周期累计 200，按 Asia/Shanghai 日界并依 L2 → L3 → L4 检查；P5=`maxRetries+2`。这些是仓库 `AGENTS.md` 记录的用户给定冻结值，R8 原始文件/哈希尚未核验，勿将其表述为已核验原件。
+- 历史预算按**调用次数**计量；Token 用量与人民币费用不是当前硬性额度。用户冻结的目标层级为 L2 每用户每日 10、L3 系统每日 200、L4 生命周期累计 200，按 Asia/Shanghai 日界并依 L2 → L3 → L4 检查；P5=`maxRetries+2`。这些是本地协作规则文件（`AGENTS.md`，不入库）记录的用户给定冻结值，R8 原始文件/哈希尚未核验，勿将其表述为已核验原件。
 - 历史严格预算实现使用固定 Epoch 路径 `/app/budget/epoch.json`；Ledger 路径通过 `AIH_AI_CALLCOUNTER_PATH` 配置，Anchor 路径由 Ledger 路径加 `.anchor` 后缀确定。Epoch 保存预算周期/配置身份，Ledger 追加调用记录，Anchor 记录 ledger 水位完整性信息。缺文件/损坏等启动路径按 fail-closed 设计。
 - 配额耗尽的冻结目标是错误码 `60007`、HTTP `429`、不可重试；该映射已在 P2-10-R5-E 修复并由单测覆盖，运行镜像 `p16final-20261128` 包含该代码。R8 来源凭证仍未核验，不得据此自行改变预算语义。
 - 预算 Epoch/Data 使用固定命名卷；本 PHASE35 未修改预算、额度字段或 Migration。RAG 使用双向内部令牌 Secret；本 PHASE35 未读取或变更 Secret。

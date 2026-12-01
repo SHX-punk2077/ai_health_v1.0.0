@@ -52,3 +52,9 @@ pip-ephem-wheel-cache-*/
 pip-install-*/
 pip-modern-metadata-*/
 pip-unpack-*/
+
+# AI 协作与开发过程文件：只保留在本地工作区，不进版本库
+AGENTS.md
+CODEX-AUTONOMOUS-DEVELOPMENT.md
+MEMORY.md
+ledger/
